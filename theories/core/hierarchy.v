@@ -175,6 +175,7 @@ HB.mixin Record isFunctor (F : UU0 -> UU0) := {
 #[short(type=functor)]
 HB.structure Definition Functor := {F of isFunctor F}.
 
+
 Notation "F # g" := (@actm F _ _ g) : monae_scope.
 Notation "'fmap' f" := (_ # f) : mprog.
 
@@ -323,6 +324,8 @@ Arguments ret {_}.
 Arguments join {A}.
 
 Definition left_unit := forall A, join \o ret = id :> (F A -> F A).
+
+
 
 Definition right_unit := forall A, join \o F # ret = id :> (F A -> F A).
 
@@ -918,7 +921,6 @@ Hint Extern 0 (leM _ _) => apply leM_refl : core.
 HB.mixin Record hasEquivalence (M : UU0 -> UU0) & MonadPreordered M := {
   leM_sym : forall A (a b : M A), leM a b -> leM b a ;
 }.
-
 #[short(type=equivMonad)]
 HB.structure Definition MonadEquiv := {M of hasEquivalence M & }.
 
@@ -941,7 +943,27 @@ End equivMonad_interface.
 Arguments eqvM {s A}.
 Arguments bindmeqv {s}.
 Arguments bindfeqv {s}.
+Notation "a '≈' b" := (eqvM a b).
 Hint Extern 0 (eqvM _ _) => apply eqvM_refl : core.
+
+Section setoid_equivMonad.
+Variable M : equivMonad.
+
+#[global] Add Parametric Relation A : (M A) (@eqvM M A)
+  reflexivity proved by (@eqvM_refl M A)
+  symmetry proved by (@eqvM_sym M A)
+  transitivity proved by (@eqvM_trans M A)
+  as eqvM_rel.
+
+#[global] Add Parametric Morphism A B : bind with signature
+  (@eqvM M A) ==> (pointwise_relation A (@eqvM M B)) ==> (@eqvM M B)
+  as bind_mor_eqvM.
+Proof.
+move => x y Hxy f g Hfg; apply: eqvM_trans.
+- exact: (bindmeqv _ _ _ _ _ Hxy).
+- exact: (bindfeqv _ _ _ _ y Hfg).
+Qed.
+End setoid_equivMonad.
 
 HB.mixin Record isMonadElgot (M : UU0 -> UU0) & MonadEquiv M := {
   while : forall {A B : UU0}, (A -> M (B + A)%type) -> A -> M B;
@@ -952,15 +974,15 @@ HB.mixin Record isMonadElgot (M : UU0 -> UU0) & MonadEquiv M := {
   naturality_eqvM :
     forall (A B C : UU0) (f : A -> M (B + A)%type) (g : B -> M C) (a : A),
     eqvM (while f a >>= g)
-         (while (fun y => f y >>= sum_rect (fun => M (C + A)%type)
-                                           (M # inl \o g)
-                                           (M # inr \o Ret)) a);
+        (while (fun y => f y >>= sum_rect (fun => M (C + A)%type)
+                                          (M # inl \o g)
+                                          (M # inr \o Ret)) a);
   codiagonal_eqvM : forall (A B : UU0) (f : A -> M ((B + A) + A)%type) (a : A),
     eqvM (while ((M # (sum_rect (fun=> (B + A)%type) idfun inr)) \o f) a)
-         (while (while f) a) ;
+        (while (while f) a) ;
   uniform_eqvM : forall (A B C : UU0) (f : A -> M (B + A)%type)
       (g : C -> M (B + C)%type) (h : C -> A),
-    (forall c, eqvM (f (h c))
+  (forall c, eqvM (f (h c))
                     (g c >>= sum_rect (fun => M (B + A)%type)
                                       ((M # inl) \o Ret)
                                       ((M # inr) \o Ret \o h))) ->
@@ -971,22 +993,16 @@ HB.mixin Record isMonadElgot (M : UU0 -> UU0) & MonadEquiv M := {
 HB.structure Definition MonadElgot := {M of isMonadElgot M & }.
 Arguments while {s A B}.
 
+(* old names for equivalence laws *)
+Notation wBisim := eqvM (only parsing).
+Notation bindmwB := bindmeqv.
+Notation bindfwB := bindfeqv.
+Notation wBisim_refl := eqvM_refl.
+Notation wBisim_sym := eqvM_sym.
+Notation wBisim_trans := eqvM_trans.
+
 Section elgotMonad_interface.
 Context {s : elgotMonad}.
-Definition wBisim := @eqvM s.
-Local Notation "a '≈' b" := (wBisim a b).
-Definition wBisim_refl :
-  forall A (a : s A), a ≈ a := @eqvM_refl s.
-Definition wBisim_sym :
-  forall A (a b : s A), a ≈ b -> b ≈ a := @eqvM_sym s.
-Definition wBisim_trans :
-  forall A (a b c : s A), a ≈ b -> b ≈ c -> a ≈ c := @eqvM_trans s.
-Definition bindmwB :
-  forall (A B : UU0) (f : A -> s B) (d1 d2 : s A),
-    d1 ≈ d2 -> (d1 >>= f) ≈ (d2 >>= f) := @bindmeqv s.
-Definition bindfwB :
-  forall (A B : UU0) (f g : A -> s B) (d : s A),
-    (forall a, f a ≈ g a) -> (d >>= f) ≈ (d >>= g) := @bindfeqv s.
 Definition whilewB :
   forall (A B : UU0) (f g : A -> s (B + A)%type) (a : A),
     (forall a, f a ≈ g a) -> while f a ≈ while g a := while_eqvM.
@@ -1005,44 +1021,27 @@ Definition codiagonalwB :
     while (while f) a := codiagonal_eqvM.
 Definition uniformwB :
   forall (A B C : UU0) (f : A -> s (B + A)%type)
-         (g : C -> s (B + C)%type) (h : C -> A),
+        (g : C -> s (B + C)%type) (h : C -> A),
     (forall c, f (h c) ≈
-               (g c >>= sum_rect (fun => s (B + A)%type)
-                                 ((s # inl) \o Ret)
-                                 ((s # inr) \o Ret \o h))) ->
+              (g c >>= sum_rect (fun => s (B + A)%type)
+                                ((s # inl) \o Ret)
+                                ((s # inr) \o Ret \o h))) ->
     forall c, while f (h c) ≈ while g c := uniform_eqvM.
 End elgotMonad_interface.
-Arguments wBisim {s A}.
-Arguments bindmwB {s}.
-Arguments bindfwB {s}.
 Arguments uniformwB {s}.
-Notation "a '≈' b" := (wBisim a b).
-Hint Extern 0 (wBisim _ _) => apply wBisim_refl : core.
 
 Section setoid_elgotMonad.
 Context (M : elgotMonad).
-
-#[global] Add Parametric Relation A : (M A) (@wBisim M A)
-  reflexivity proved by (@wBisim_refl M A)
-  symmetry proved by (@wBisim_sym M A)
-  transitivity proved by (@wBisim_trans M A)
-  as wBisim_rel.
-
-#[global] Add Parametric Morphism A B : bind with signature
-  (@wBisim M A) ==> (pointwise_relation A (@wBisim M B)) ==> (@wBisim M B)
-  as bind_mor_elgot.
-Proof.
-move => x y Hxy f g Hfg; apply: wBisim_trans.
-- exact: (bindmwB _ _ _ _ _ Hxy).
-- exact: (bindfwB _ _ _ _ y Hfg).
-Qed.
 
 #[global] Add Parametric Morphism A B : while with signature
   (pointwise_relation A (@wBisim M (B + A))) ==> @eq A ==> (@wBisim M B)
   as while_mor_elgot.
 Proof. by move=> f g + a; exact: whilewB. Qed.
-
 End setoid_elgotMonad.
+
+HB.structure Definition MonadFailEquiv :=
+  { M of MonadEquiv M  & MonadFail M }.
+
 
 HB.mixin Record isMonadElgotExcept (M : UU0 -> UU0)
     & MonadElgot M & MonadExcept M := {
@@ -1307,6 +1306,55 @@ HB.structure Definition MonadArray (S : UU0) (I : eqType) :=
 #[short(type=plusArrayMonad)]
 HB.structure Definition MonadPlusArray (S : UU0) (I : eqType) :=
   { M of MonadPlus M & isMonadArray S I M }.
+
+Module UnionFind.
+Local Definition I := nat.
+
+HB.mixin Record isMonadUnion (M : UU0 -> UU0) & MonadEquiv M:= {
+  find : I -> M I ;
+  union : I -> I -> M unit ;
+  findfind : forall (A : UU0) i (k : I -> I -> M A),
+    (find i >>= fun r => find i >>= k r) ≈
+    (find i >>= fun r => k r r) ;
+  unionfind : forall i j, (union i j >> find i) ≈ (union i j >> find j) ;
+  findunion : forall i j, (find j >>= union i) ≈ (union i j) ;
+  findunionfind : forall i j u,
+    (find u >>= fun v => union i j >> find v) ≈ (union i j >> find u) ;
+  union_refl : forall i, union i i ≈ skip ;
+  findC : forall (A : UU0) i j (k : I -> I -> M A),
+    (find i >>= fun u => find j >>= k u) ≈
+    (find j >>= fun v => find i >>= k ^~ v) ;
+  union_sym : forall i j, union i j ≈ union j i;
+  unionC : forall i j u v,
+    (union i j >> union u v) ≈ (union u v >> union i j) ;
+  findskip : forall i, 
+    (find i >> skip) ≈ skip;
+}.
+
+#[short(type=unionMonad)]
+HB.structure Definition MonadUnion :=
+  { M of isMonadUnion M & }.
+
+HB.mixin Record isMonadUnionFail (M : UU0 -> UU0)
+    & MonadUnion M & MonadFail M := {
+  neqfind : I -> I -> M unit;
+  neqfindE : forall a b, neqfind a b =
+    (find a >>= fun a' => find b >>= fun b' =>  @guard M (a' != b'));
+  findunion_neq : forall A i j a (k : I -> M A), 
+    (neqfind a i >> neqfind a j >> union i j >> find a >>= k) ≈
+    (neqfind a i >> neqfind a j >> find a >>= fun a' => union i j >> k a'); 
+  findunion_eq : forall i j, 
+    (do i' <- find i; do j' <- find j; union i j >> do r <- find i; 
+      @guard M ( (i' == r) || (j' == r)))%Do ≈ union i j;
+}.
+
+#[short(type=unionFailMonad)]
+HB.structure Definition MonadUnionFail :=
+  { M of isMonadUnionFail M &  }.
+End UnionFind.
+HB.export UnionFind.
+
+(* Type store monad *)
 
 Variant loc (ml_type : Type) (locT : eqType) : ml_type -> Type :=
   mkloc T : locT -> loc locT T.
