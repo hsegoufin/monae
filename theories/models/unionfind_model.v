@@ -407,9 +407,9 @@ find_rec (union_forest (union_forest f i i') u v) j = find_rec f j.
 Proof.
   move=> Hlti Hji Hltu Hju.
   rewrite (union_forest_sym i i') (union_forest_sym u v) find_unchanged_union.
-    - by apply (find_unchanged_union  Hji Hlti).
     - by rewrite(find_unchanged_union  Hji Hlti) (union_forest_sym i' i) .
     - by rewrite (union_forest_sym i' i).
+    - exact: (find_unchanged_union  Hji Hlti).
 Qed.
 
 Lemma find_unchanged_changed_union f i i' u v j :
@@ -421,8 +421,7 @@ find_rec (union_forest f i i') v <> find_rec f i ->
 find_rec (union_forest (union_forest f i i') u v) j = find_rec (union_forest f i i') v.
 Proof.
   move=> Hlti Hji Hltu Hju Heqvi.
-  rewrite (union_forest_sym i i') (union_forest_sym u v) find_changed_union. 
-  + by [].
+  rewrite (union_forest_sym i i') (union_forest_sym u v) find_changed_union //.
   + by rewrite (find_unchanged_union Hji Hlti) Hju (union_forest_sym i i').
   + by rewrite (union_forest_sym i' i).
 Qed.
@@ -437,9 +436,9 @@ find_rec (union_forest (union_forest f i i') u v) j = find_rec f i'.
 Proof.
   move=> f i i' u v j Hlti Hji Hltu Hju.
   rewrite (union_forest_sym i i') (union_forest_sym u v) find_unchanged_union. 
-  + by rewrite find_changed_union. 
   + by rewrite (find_changed_union Hji Hlti) (union_forest_sym i' i).
   + by rewrite (union_forest_sym i' i).
+  + by rewrite find_changed_union. 
 Qed.
 
 Lemma union_dec : forall f i i' j,
@@ -491,9 +490,9 @@ find_rec (union_forest (union_forest f i i') u v) j = find_rec f i'.
 Proof.
   move=> Hlti Hju Heqvi Hltu.
   rewrite (union_forest_sym u v) find_changed_union.
-  by rewrite union_forest_sym (find_changed_union Heqvi Hlti).
-  by apply /eqP; rewrite union_forest_sym find_eq_union.
-  exact Hltu.
+  - by apply /eqP; rewrite union_forest_sym find_eq_union.
+  - exact: Hltu.
+  - by rewrite union_forest_sym (find_changed_union Heqvi Hlti).
 Qed.
 
 Lemma union_diff f i i' j :
@@ -538,9 +537,9 @@ Proof.
   have: find_rec f v < find_rec f i by apply (lt_union Hlti Hltu Hju).
   move=>/ltn_eqF /eqP Hvi;
   rewrite (union_forest_sym i i') (union_forest_sym u v) find_changed_union. 
-  + by rewrite find_unchanged_union . 
   + by rewrite (find_changed_union Hji Hlti) Hju (union_forest_sym i' i).
   + by rewrite (union_forest_sym i' i).
+  + by rewrite find_unchanged_union . 
 Qed.
 
 Lemma union_eq : forall f i i' u v,
@@ -1024,7 +1023,7 @@ Let ret A (a:A) := liftX unit (Ret a : ModelUnion.acto A).
 Let union_refl i: (union i i) ≈ (skip : M unit).
 Proof.
   by rewrite /union /skip liftXequiv; 
-  last exact: (@union_refl (ModelUnion.acto)).
+  first exact: (@union_refl (ModelUnion.acto)).
 Qed.
 
 Let findC (A : UU0) i j (k : I -> I -> M A):
@@ -1058,10 +1057,9 @@ HB.instance Definition _ := isMonadUnion.Build
   unionC
   findskip.
 
-Let neqfind a b := (find a >>= fun a' => find b >>= fun b' =>  @guard M (a' != b')).
+Let neqfind a b := eqfind M a b >>= (guard \o negb).
 
-Let neqfindE : forall a b, neqfind a b =
-    (find a >>= fun a' => find b >>= fun b':I =>  @guard M (a' != b')).
+Let neqfindE : forall a b, neqfind a b = eqfind M a b >>= (guard \o negb).
 Proof. by []. Qed.
 
 Lemma find_unchanged_union_eq f i j a:
@@ -1083,11 +1081,11 @@ Let findunion_neq A  i j a (k : I-> M A ):
   (neqfind a i>>neqfind a j>> union i j>> find a >>= k) ≈
   (neqfind a i>> neqfind a j>> find a >>= fun a'=> union i j>> k a').
 Proof.
-  rewrite neqfindE.
+  rewrite !neqfindE.
   apply eq_is_bisim, boolp.eq_exist, boolp.funext => f/=.
-  case Hi : (find_rec f a != find_rec f i) => //=.
-  case Hj : (find_rec f a != find_rec f j) => //=.
-  by move/eqP in Hi; move/eqP in Hj;rewrite find_unchanged_union_eq.
+  case/boolP: (find_rec f a == find_rec f i) => //= /eqP Hi.
+  case/boolP: (find_rec f a == find_rec f j) => //= /eqP Hj.
+  by rewrite find_unchanged_union_eq.
 Qed.
 
 Let findunion_eq i j: 
