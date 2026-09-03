@@ -945,9 +945,12 @@ Definition bindfeqv :
     (forall a, eqvM (f a) (g a)) -> eqvM (d >>= f) (d >>= g) := @bindfle s.
 End equivMonad_interface.
 Arguments eqvM {s A}.
-Arguments bindmeqv {s}.
-Arguments bindfeqv {s}.
+Arguments bindmeqv {s A B f d1 d2}.
+Arguments bindfeqv {s A B f g d}.
 Notation "a '≈' b" := (eqvM a b).
+Notation eqvLHS := (_ : eqvM ^~ _).
+Notation eqvRHS := (_ : [eta eqvM _]).
+
 Hint Extern 0 (eqvM _ _) => apply eqvM_refl : core.
 
 Section setoid_equivMonad.
@@ -964,10 +967,15 @@ Variable M : equivMonad.
   as bind_mor_eqvM.
 Proof.
 move => x y Hxy f g Hfg; apply: eqvM_trans.
-- exact: (bindmeqv _ _ _ _ _ Hxy).
-- exact: (bindfeqv _ _ _ _ y Hfg).
+- exact: (bindmeqv Hxy).
+- exact: (bindfeqv Hfg).
 Qed.
 End setoid_equivMonad.
+
+HB.structure Definition MonadFailEquiv :=
+  { M of MonadEquiv M  & MonadFail M }.
+
+(* Interface for the Elgot monad *)
 
 HB.mixin Record isMonadElgot (M : UU0 -> UU0) of MonadEquiv M := {
   while : forall {A B : UU0}, (A -> M (B + A)%type) -> A -> M B;
@@ -1033,19 +1041,6 @@ Definition uniformwB :
     forall c, while f (h c) ≈ while g c := uniform_eqvM.
 End elgotMonad_interface.
 Arguments uniformwB {s}.
-
-Section setoid_elgotMonad.
-Variable M : elgotMonad.
-
-#[global] Add Parametric Morphism A B : while with signature
-  (pointwise_relation A (@wBisim M (B + A))) ==> @eq A ==> (@wBisim M B)
-  as while_mor_elgot.
-Proof. by move=> f g + a; exact: whilewB. Qed.
-End setoid_elgotMonad.
-
-HB.structure Definition MonadFailEquiv :=
-  { M of MonadEquiv M  & MonadFail M }.
-
 
 HB.mixin Record isMonadElgotExcept (M : UU0 -> UU0)
     of MonadElgot M & MonadExcept M := {
@@ -1188,20 +1183,6 @@ HB.structure Definition MonadNondetState (S : UU0) :=
 HB.structure Definition MonadElgotState (S : UU0) :=
   { M of MonadElgot M & MonadState S M }.
 
-Section setoid_elgotStateMonad.
-Variables (S : Type) (M : elgotStateMonad S).
-
-#[global] Add Parametric Morphism A B : bind with signature
-  (@wBisim M A) ==> (pointwise_relation A (@wBisim M B)) ==> (@wBisim M B)
-  as bind_mor_elgotState.
-Proof.
-move => x y Hxy f g Hfg; apply: wBisim_trans.
-- exact: (bindmwB _ _ _ _ _ Hxy).
-- exact: (bindfwB _ _ _ _ y Hfg).
-Qed.
-
-End setoid_elgotStateMonad.
-
 HB.mixin Record isMonadStateRun (S : UU0) (N : monad)
    (M : UU0 -> UU0) of MonadState S M := {
   runStateT : forall A : UU0, M A -> S -> N (A * S)%type ;
@@ -1340,11 +1321,13 @@ HB.mixin Record isMonadUnion (M : UU0 -> UU0)
 HB.structure Definition MonadUnion :=
   { M of isMonadUnion M & }.
 
+Definition eqfind (M : unionMonad) a b :=
+  @find M a >>= fun a' => find b >>= fun b' => Ret (a' == b').
+
 HB.mixin Record isMonadUnionFail (M : UU0 -> UU0)
     of MonadUnion M & MonadFail M := {
   neqfind : I -> I -> M unit;
-  neqfindE : forall a b, neqfind a b =
-    (find a >>= fun a' => find b >>= fun b' =>  @guard M (a' != b'));
+  neqfindE : forall a b, neqfind a b = @eqfind M a b >>= (guard \o negb);
   findunion_neq : forall A i j a (k : I -> M A), 
     (neqfind a i >> neqfind a j >> union i j >> find a >>= k) ≈
     (neqfind a i >> neqfind a j >> find a >>= fun a' => union i j >> k a'); 
@@ -1448,16 +1431,12 @@ Variables (T : ML_universe) (N : monad) (M : elgotTypedStoreMonad T N nat).
 #[global] Add Parametric Morphism A B : bind with signature
   (@wBisim M A) ==> (pointwise_relation A (@wBisim M B)) ==> (@wBisim M B)
   as bindmor_elgottypedStore.
-Proof.
-move => x y Hxy f g Hfg; apply: wBisim_trans.
-- exact: (bindmwB _ _ _ _ _ Hxy).
-- exact: (bindfwB _ _ _ _ y Hfg).
-Qed.
+Proof. exact: bind_mor_eqvM. Qed.
 
 End setoid_elgotTypedStoreMonad.
 
-HB.mixin Record isMonadTypedStoreRun (MLU : ML_universe) (N : monad) (locT : eqType)
-    (M : UU0 -> UU0) of MonadTypedStore MLU N locT M := {
+HB.mixin Record isMonadTypedStoreRun (MLU : ML_universe) (N : monad)
+    (locT : eqType) (M : UU0 -> UU0) of MonadTypedStore MLU N locT M := {
   crun : forall {A : UU0}, M A -> option A ; (* execute in empty store *)
   crunret : forall (A B : UU0) (m : M A) (s : B),
       crun m -> crun (m >> Ret s) = Some s ;
