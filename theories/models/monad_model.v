@@ -1514,6 +1514,7 @@ HB.instance Definition _ := isMonadPrePlus.Build (acto S) alt_bindDr.
 End preplusmonad.
 
 End ModelBacktrackableState.
+
 Module ModelArray.
 Section modelarray.
 Variables (S : UU0) (I : eqType).
