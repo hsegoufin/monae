@@ -132,8 +132,10 @@ by setoid_rewrite (Hfg a).
 Qed.
 End findchk.
 
+Notation findchk0 a a' k := (findchk a a' (fun=> k)).
+
 Lemma remember_find  B (a : I) (k : I-> M B) :
-  do a' <- find a; k a' ≈ do a' <- find a; findchk a a' (fun=> k a').
+  do a' <- find a; k a' ≈ do a' <- find a; findchk0 a a' (k a').
 Proof.
   by rewrite findfind; apply: bindfeqv => {}a'; rewrite eqxx guardT bindskipf.
 Qed.
@@ -162,7 +164,7 @@ Lemma guardC A b1 b2 (m : M A) :
 Proof. by rewrite -!bindA -guard_and andbC guard_and. Qed.
 
 Lemma findchkfind A a a' (k : I -> M A) :
-  findchk a a' (fun=> do x <- find a'; k x) ≈ findchk a a' k.
+  findchk0 a a' (do x <- find a'; k x) ≈ findchk a a' k.
 Proof.
 transitivity (findchk a a' (fun x => find x >>= k)).
   by apply: bindfeqv => x; apply: bind_eqv_guard => /eqP ->.
@@ -177,8 +179,8 @@ Ltac normalize_bindA :=
 
 Lemma add_neqfind A a a' i i' (m : M A) : 
   a' != i' ->
-  findchk a a' (fun=> findchk i i' (fun=> m)) ≈
-  findchk a a' (fun=> findchk i i' (fun=> neqfind a' i' >> m)).
+  findchk0 a a' (findchk0 i i' m) ≈
+  findchk0 a a' (findchk0 i i' (neqfind a' i' >> m)).
 Proof.
 move=> Hdiff.
 symmetry.
@@ -213,8 +215,8 @@ case: (a' == u).
 Qed.
 
 Lemma findchk_neqfindC A i i' a j (m : M A) :
-  findchk i i' (fun=> neqfind a j >> m) ≈
-  neqfind a j >> findchk i i' (fun=> m).
+  findchk0 i i' (neqfind a j >> m) ≈
+  neqfind a j >> findchk0 i i' m.
 Proof.
   rewrite neqfindE.
   normalize_bindA.
@@ -230,11 +232,10 @@ Qed.
 
 Lemma union_axiom_neqcase a' a b' b i' i j' j : 
   a' != b' -> a' != i' -> a' != j' ->
-  findchk b b' (fun=> findchk a a'
-   (fun=> findchk j j' (fun=> findchk i i' (fun=> union i' j' >> Ret false)))) ≈
-  findchk b b' (fun=> findchk a a'
-    (fun=> findchk j j' (fun=> findchk i i' (fun=> union i' j' >>
-       (find b' >>= fun y => find a' >>= fun x => Ret (x == y)))))).
+  findchk0 b b' (findchk0 a a' (findchk0 j j' (findchk0 i i'
+   (union i' j' >> Ret false)))) ≈
+  findchk0 b b' (findchk0 a a' (findchk0 j j' (findchk0 i i'
+   (union i' j' >> (find b' >>= fun y => find a' >>= fun x => Ret (x == y)))))).
 Proof.
   move=> Hab Hai Haj.
   setoid_rewrite (findchkC a a' j j').
@@ -247,7 +248,7 @@ Proof.
   do 2 setoid_rewrite <-findchk_neqfindC.
   setoid_rewrite (findC _ b' a').
   symmetry.
-  rewrite -2![X in findchk j j' (fun=> X)]bindA.
+  rewrite -2![X in findchk0 j j' X]bindA.
   setoid_rewrite findunion_neq.
   rewrite !bindA.
   (* supress neqfind once used*)
@@ -350,8 +351,7 @@ Proof.
   do 2 setoid_rewrite (findchkfindC _ _ a).
   under eq_bind do rewrite bindA.
   transitivity
-    (@find M a >>= fun a1 => findchk j j'
-      (fun x => findchk i i' (fun y => union i' j' >>
+    (@find M a >>= fun a1 => findchk0 j j' (findchk0 i i' (union i' j' >>
       (find b >>= fun b' => find a1 >>= fun a' => Ret (a' == b'))))).
     by setoid_rewrite (findC _ b).
   under eq_bind do rewrite -bindA.
@@ -386,9 +386,9 @@ Proof.
       rewrite findfind.
       under eq_bind do rewrite eqxx.
       by rewrite find_lookup.
-  - case /norP: Hb => /norP [Hb0].
-    case /boolP: (a' == i') => Hai /= Hbj;
-    case /boolP : (a' == j') => Haj /= Hbi.
+  - case/norP: Hb => /norP [Hb0].
+    case/boolP: (a' == i') => Hai /= Hbj;
+    case/boolP: (a' == j') => Haj /= Hbi.
     + rewrite !(findchkC b b' a a' _).
       rewrite union_axiom_neqcase //; last by rewrite eq_sym.
       setoid_rewrite (findC _ b' a' _).
@@ -432,7 +432,7 @@ by normalize_bindA.
 Qed.
 
 Lemma find_pairs_dup A n (l : n.-tuple _) (k : _ -> _ -> M A) :
-  do l1 <-find_pairs l; do l2 <- find_pairs l1; k l1 l2 ≈
+  do l1 <- find_pairs l; do l2 <- find_pairs l1; k l1 l2 ≈
   do l' <- find_pairs l; k l' l'.
 Proof.
 rewrite /find_pairs.
