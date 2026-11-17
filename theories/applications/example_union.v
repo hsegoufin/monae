@@ -64,7 +64,7 @@ Qed.
 End mapM.
 
 Section extra_rules.
-Variable M : unionFailMonad.
+Variable M : unionMonad.
 Local Notation I := hierarchy.UnionFind.I.
 
 Lemma findunionl i j : do i' <- find i; union i' j ≈ @union M i j.
@@ -76,12 +76,20 @@ Proof.
 symmetry.
 rewrite -findfind.
 rewrite -{2}(bindskipf (find i)).
-setoid_rewrite <-(union_refl i).
+(* For some reason, setoid_rewrite seems not to work with union_refl
+   when using unionMonad (but works with unionFailMonad!) *)
+(* setoid_rewrite <-(union_refl i). *)
+transitivity (do r <- find i; do r' <- union i i >> find i; m r r').
+  by setoid_rewrite union_refl.
 setoid_rewrite <-findunionfind.
-setoid_rewrite union_refl.
+(* setoid_rewrite union_refl *)
+transitivity (do r <- find i; do r' <- do v <- find i; find v; m r r').
+  apply: bindfeqv => r.
+  apply/bindmeqv/bindfeqv => v.
+  rewrite -[eqvRHS]bindskipf.
+  exact/bindmeqv/union_refl.
 under eq_bind do rewrite bindA.
-setoid_rewrite bindskipf.
-by setoid_rewrite findfind.
+by rewrite findfind.
 Qed.
 
 Lemma uniondup i j : @union M i j >> union i j ≈ union i j.
@@ -98,6 +106,35 @@ Lemma find_lookup A i (m : M A) : (find i >> m) ≈ m.
 Proof. by rewrite -(bindskipf m) -{2}(findskip i) bindA. Qed.
 
 End extra_rules.
+
+Section find_inj.
+Variable M : unionMonad.
+
+Lemma eq_find_eqfind a b : @find M a ≈ find b <-> eqfind M a b ≈ Ret true.
+Proof.
+split.
+  rewrite /eqfind => ->.
+  rewrite findfind.
+  under eq_bind do rewrite eqxx.
+  by rewrite find_lookup.
+move=> H.
+have <- : (do x <- eqfind M a b; do a' <- find a; do b' <- find b;
+                             Ret (if x then b' else a')) ≈ find b.
+  by rewrite H bindretf bindmret find_lookup.
+have H' : (do x <- @find M b; do y <- find a; Ret y) ≈ find a.
+  by rewrite find_lookup bindmret.
+rewrite -{1}H' {H'}.
+rewrite findC bindA.
+symmetry.
+under eq_bind do (rewrite bindA; under eq_bind do rewrite bindretf).
+setoid_rewrite (findC _ b a).
+rewrite findfind.
+apply: bindfeqv => a'.
+rewrite findfind.
+apply: bindfeqv => b'.
+by case: ifP => // /eqP ->.
+Qed.
+End find_inj.
 
 Section equivLaws.
 Variable M : unionFailMonad.
@@ -132,7 +169,7 @@ by setoid_rewrite (Hfg a).
 Qed.
 End findchk.
 
-Notation findchk0 a a' k := (findchk a a' (fun=> k)).
+Notation findchk0 a a' k := (findchk a a' (fun=> k)). (* ignore x *)
 
 Lemma remember_find  B (a : I) (k : I-> M B) :
   do a' <- find a; k a' ≈ do a' <- find a; findchk0 a a' (k a').

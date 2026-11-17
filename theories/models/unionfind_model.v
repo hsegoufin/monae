@@ -947,6 +947,58 @@ HB.instance Definition _ := isMonadUnion.Build
   unionC
   findskip.
 
+Let empty_forest : forest := exist _ id leqnn.
+
+Lemma find_inj a b : find a ≈ find b -> a = b.
+Proof.
+move/(_ empty_forest) => /=.
+by rewrite find_rec_equation eqxx find_rec_equation eqxx => -[].
+Qed.
+
+Lemma eqfind_inj a b : eqfind M a b ≈ Ret true -> a = b.
+Proof.
+move/(_ empty_forest) => /= [] /eqP.
+by rewrite find_rec_equation eqxx find_rec_equation eqxx.
+Qed.
+
+Lemma union_classes (i j a b : I):
+  union i j >> eqfind M a b ≈
+  do a' <- find a; do b' <- find b; do i' <-find i; do j' <- find j; union i j
+  >> Ret ((a' == b') || (a' == i') && (b' == j') || (a' == j') && (b' == i')).
+Proof.
+move=> f /=.
+wlog: i j / find_rec f j < find_rec f i.
+  case: (ltngtP (find_rec f i) (find_rec f j)) => ij.
+  - rewrite union_forest_sym orbAC; exact.
+  - exact.
+  - rewrite union_forest_id -ij ?eqxx // => _.
+    split => //.
+    case/boolP: (_ == _) => //= ab; symmetry.
+    by apply: contraNF ab => /orP[] /andP[] /eqP -> /eqP ->.
+move=> ij; split => //.
+case/boolP: (_ || _ || _).
+  case/boolP: (find_rec f a == find_rec f b) => /= ab.
+    move: (findunionfind i j a f) => /=.
+    rewrite (eqP ab) => -[] <- _ _.
+    move: (findunionfind i j b f) => /= -[] ->.
+    by rewrite eqxx.
+  case/boolP: (_ && _) => /= aibj.
+    case/andP: aibj => /eqP ai /eqP bj.
+    rewrite (find_union_eq ij ai) (find_union_eq ij bj).
+    by case: (unionfind i j f) => /eqP ->.
+  case/andP => /eqP aj /eqP bi.
+  rewrite (find_union_eq ij aj) (find_union_eq ij bi).
+  by apply/eqP; case: (unionfind i j f) => /= ->.
+apply: contraNF.
+wlog: a b / find_rec f b <= find_rec f a.
+  case: (ltnP (find_rec f a) (find_rec f b)) => ab H.
+  - rewrite eq_sym => /(H _ _ (ltnW ab)).
+    by rewrite eq_sym orbAC andbC (andbC (find_rec f b == _)).
+  - exact: H.
+move=> ab /eqP /(union_case ij ab) [].
+- by move/eqP ->.
+- by case=> /eqP -> /eqP ->; rewrite orbT.
+Qed.
 End modelunion.
 End ModelUnion.
 HB.export ModelUnion.

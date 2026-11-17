@@ -736,8 +736,7 @@ HB.mixin Record isMonadFail (M : UU0 -> UU0) & Monad M := {
   bindfailf : BindLaws.left_zero (@bind M) fail
     (* fail A >>= f = fail B *) }.
 
-#[short(type=failMonad)]
-HB.structure Definition MonadFail := {M of isMonadFail M & }.
+#[short(type=failMonad)] HB.structure Definition MonadFail := {M of isMonadFail M & }.
 
 Arguments bindfailf [_].
 Arguments fail {_} {_}.
@@ -921,6 +920,9 @@ HB.mixin Record hasEquivalence (M : UU0 -> UU0) & MonadPreordered M := {
 #[short(type=equivMonad)]
 HB.structure Definition MonadEquiv := {M of hasEquivalence M & }.
 
+HB.structure Definition MonadFailEquiv :=
+  { M of MonadEquiv M  & MonadFail M }.
+
 Section equivMonad_interface.
 Context {s : equivMonad}.
 Definition eqvM := @leM s.
@@ -964,9 +966,6 @@ move => x y Hxy f g Hfg; apply: eqvM_trans.
 - exact: (bindfeqv Hfg).
 Qed.
 End setoid_equivMonad.
-
-HB.structure Definition MonadFailEquiv :=
-  { M of MonadEquiv M  & MonadFail M }.
 
 (* Interface for the Elgot monad *)
 
@@ -1312,7 +1311,7 @@ HB.mixin Record isMonadUnion (M : UU0 -> UU0) & MonadEquiv M:= {
 
 #[short(type=unionMonad)]
 HB.structure Definition MonadUnion :=
-  { M of isMonadUnion M & }.
+  { M of isMonadUnion M & MonadEquiv M }.
 
 Definition eqfind (M : unionMonad) a b :=
   do a' <- @find M a; do b' <- find b; Ret (a' == b').
