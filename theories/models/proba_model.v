@@ -1,8 +1,8 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect ssralg ssrnum interval_inference.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot ssralg ssrnum interval_inference.
 From mathcomp Require boolp.
-From mathcomp Require Import unstable mathcomp_extra reals.
+From mathcomp Require Import unstable reals.
 From infotheo Require Import realType_ext ssr_ext fsdist.
 From infotheo Require Import convex.
 From HB Require Import structures.
@@ -22,7 +22,7 @@ Notation choice_of_Type := monad_model.choice_of_Type.
 
 (* This factory is placed here (instead of hierarchy.v)
    because we need to use choice_of_Type *)
-HB.factory Record isMonadConvex {R : realType} (M : UU0 -> UU0) of Monad M := {
+HB.factory Record isMonadConvex {R : realType} (M : UU0 -> UU0) & Monad M := {
   choice : forall (p : {prob R}) (T : UU0), M T -> M T -> M T ;
   (* identity axioms *)
   choice1 : forall (T : UU0) (a b : M T), choice 1%:i01 _ a b = a ;
@@ -34,7 +34,7 @@ HB.factory Record isMonadConvex {R : realType} (M : UU0 -> UU0) of Monad M := {
   choiceA : forall (T : UU0) (p q : {prob R}) (a b c : M T),
     choice p _ a (choice q _ b c) = choice [s_of p, q] _ (choice [r_of p, q] _ a b) c }.
 
-HB.builders Context R M of isMonadConvex R M.
+HB.builders Context R M & isMonadConvex R M.
 
 Section class.
 Variable T : UU0.
@@ -70,7 +70,7 @@ Variable R : realType.
 
 Definition acto : UU0 -> UU0 := fun A => R.-dist (choice_of_Type A).
 
-Definition ret : idfun ~~> acto :=
+Definition ret : FId ~~> acto :=
   fun A a => fsdist1 (a : choice_of_Type A).
 
 Definition bind : forall A B, acto A -> (A -> acto B) -> acto B :=

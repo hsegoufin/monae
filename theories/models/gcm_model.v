@@ -1,6 +1,6 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot.
 From mathcomp Require Import boolp classical_sets reals.
 From mathcomp Require Import finmap.
 From infotheo Require Import realType_ext classical_sets_ext ssr_ext.
@@ -30,7 +30,7 @@ Require Import category.
 (*                  CC := [the category of choiceType]                        *)
 (*     free_choiceType := [the {functor CT -> CC} of choice_of_Type]          *)
 (*                        (notation FC)                                       *)
-(*   forget_choiceType := [the {functor CC -> CT} of idfun]                   *)
+(*   forget_choiceType := [the {functor CC -> CT} of up_idfun]                *)
 (*                        (notation UC)                                       *)
 (*                epsC == counit FC \O UC ~> 1                                *)
 (*                etaC == unit 1 ~> UC \O FC                                  *)
@@ -42,7 +42,7 @@ Require Import category.
 (*       free_convType := [the {functor CC -> CV} of                          *)
 (*                         (fun a : CC => [the convType of {dist a}])]        *)
 (*                        (notation F0)                                       *)
-(*     forget_convType := [the {functor CV -> CC} of idfun]                   *)
+(*     forget_convType := [the {functor CV -> CC} of up_idfun]                *)
 (*                eps0 == counit F0 \O U0 ~> 1                                *)
 (*                eta0 == unit 1 ~> U0 \O F0                                  *)
 (*        triL0, triR0 == triangular laws                                     *)
@@ -50,7 +50,7 @@ Require Import category.
 (* F1 -| U1:                                                                  *)
 (* ```                                                                        *)
 (*                  CS := [the category of semiCompSemiLattConvType]          *)
-(*                        the category of semi-complete semi-lattice convex   *)
+(*                        the category of semi-up_complete semi-lattice convex   *)
 (*                        spaces, morphisms are biglubmorph and affine        *)
 (* free_semiCompSemiLattConvType := [the {functor CV -> CS} of                *)
 (*                        (fun a : CV => {necset a})]]                        *)
@@ -128,7 +128,7 @@ End free_choiceType_functor.
 
 Section forget_choiceType_functor.
 
-Let m : CC -> CT := idfun.
+Let m : CC -> CT := up_idfun.
 
 Let h (a b : CC) (f : {hom a -> b}) : {hom[CT] m a -> m b} :=
   Hom.Pack (Hom.Class (isHom.Axioms_ (a : CT) (b : _) (FId # f) I)).
@@ -152,7 +152,7 @@ Local Notation FC := free_choiceType.
 Local Notation UC := forget_choiceType.
 
 Let epsC' : FC \O UC ~~> FId := fun A : CC => Hom.Pack (Hom.Class
-  (isHom.Axioms_ ((FC \O UC) A) (FId A) idfun I)).
+  (isHom.Axioms_ ((FC \O UC) A) (FId A) up_idfun I)).
 
 Lemma epsC'_natural : naturality _ _ epsC'. Proof. by []. Qed.
 
@@ -160,11 +160,11 @@ HB.instance Definition _ := isNatural.Build _ _ _ _ _ epsC'_natural.
 
 Definition epsC := locked [the _ ~> _ of epsC'].
 
-Lemma epsCE (T : choiceType) : epsC T = idfun :> (_ -> _).
+Lemma epsCE (T : choiceType) : epsC T = up_idfun :> (_ -> _).
 Proof. by rewrite /epsC; unlock. Qed.
 
 Let etaC' : FId ~~> UC \O FC :=
-      fun (_ : CT) => Hom.Pack (Hom.Class (isHom.Axioms_ (FId _) ((UC \O FC) _) idfun I)).
+      fun (_ : CT) => Hom.Pack (Hom.Class (isHom.Axioms_ (FId _) ((UC \O FC) _) up_idfun I)).
 
 Lemma etaC'_natural : naturality _ _ etaC'.
 Proof. by []. Qed.
@@ -173,7 +173,7 @@ HB.instance Definition _ := isNatural.Build _ _ _ _ _ etaC'_natural.
 
 Definition etaC := locked [the _ ~> _ of etaC'].
 
-Lemma etaCE (T : Type) : etaC T = idfun :> (_ -> _).
+Lemma etaCE (T : Type) : etaC T = up_idfun :> (_ -> _).
 Proof. by rewrite /etaC; unlock. Qed.
 
 Import comps_notation.
@@ -191,11 +191,11 @@ Local Obligation Tactic := idtac.
 
 Variable R : realType.
 
-Let affine_idfun' (U : convType R) : affine (@idfun U). Proof. by []. Qed.
+Let affine_idfun' (U : convType R) : affine (@up_idfun U). Proof. by []. Qed.
 
 Let affine_comp' (a b c : convType R) (f : a -> b) (g : b -> c) :
   affine f -> affine g -> affine (g \o f).
-Proof. by move=> hf hg ? ? ? /=; rewrite compE hf hg. Qed.
+Proof. by move=> hf hg ? ? ? /=; rewrite up_compE hf hg. Qed.
 
 HB.instance Definition _ := isCategory.Build (convType R) (fun A : convType R => A)
   _ affine_idfun' affine_comp'.
@@ -264,7 +264,7 @@ End free_convType_functor.
 Section forget_convType_functor.
 Variable R : realType.
 
-Let m1 : CV R -> CC := idfun.
+Let m1 : CV R -> CC := up_idfun.
 
 Let h1 := fun (a b : CV R) (f : {hom[CV R] a -> b}) =>
   Hom.Pack (Hom.Class (isHom.Axioms_ (m1 a) (m1 b) f I)).
@@ -301,8 +301,8 @@ Let eps0' : F0 \O U0 ~~> FId := fun a =>
 
 Let eps0'_natural : naturality _ _ eps0'.
 Proof.
-move=> C D f; rewrite FCompE /= /id_f; apply funext => d /=.
-by rewrite compE Convn_of_fsdistmap.
+move=> C D f; rewrite FCompE /=; apply funext => d /=.
+by rewrite up_compE Convn_of_fsdistmap.
 Qed.
 
 HB.instance Definition _ := isNatural.Build _ _ _ _ _ eps0'_natural.
@@ -316,7 +316,7 @@ Let eta0' : FId ~~> U0 \O F0 := fun T =>
 
 Lemma eta0'_natural : naturality _ _ eta0'.
 Proof.
-by move=> a b h; rewrite funeqE=> x; rewrite FIdf /eta0' compE/= fsdistmap1.
+by move=> a b h; rewrite funeqE=> x; rewrite FIdf /eta0' up_compE/= fsdistmap1.
 Qed.
 
 HB.instance Definition _ := isNatural.Build _ _ _ _ _ eta0'_natural.
@@ -331,12 +331,12 @@ Local Open Scope ring_scope.
 
 Lemma triL0 : TriangularLaws.left eta0 eps0.
 Proof.
-by move=> c; apply funext=> x /=; rewrite eps0E eta0E compE triangular_laws_left0.
+by move=> c; apply funext=> x /=; rewrite eps0E eta0E up_compE triangular_laws_left0.
 Qed.
 
 Lemma triR0 : TriangularLaws.right eta0 eps0.
 Proof.
-by move=> c; rewrite eps0E eta0E funeqE => a /=; rewrite compE Convn_of_fsdist1.
+by move=> c; rewrite eps0E eta0E funeqE => a /=; rewrite up_compE Convn_of_fsdist1.
 Qed.
 
 End eps0_eta0.
@@ -367,14 +367,18 @@ Let comp_is_biglub_affine (a b c : semiCompSemiLattConvType R)
   biglub_affine f -> biglub_affine g -> biglub_affine (g \o f).
 Proof.
 move=> [bf af] [bg ag]; split => x/=.
-  rewrite compE bf bg/=; congr (biglub _).
+  rewrite up_compE bf bg/=; congr (biglub _).
   by apply/neset_ext => /=; rewrite image_comp.
-by move=> ? ? /=; rewrite compE af ag.
+by move=> ? ? /=; rewrite up_compE af ag.
 Qed.
 
 Let idfun_is_biglub_affine (a : semiCompSemiLattConvType R) :
-  biglub_affine (@idfun a).
-Proof. by split => //; exact: biglub_morph. Qed.
+  biglub_affine (@up_idfun a).
+Proof.
+(* rewrite idfun -> ssrfun.idfun is necessary here because BiglubMorph is
+   instantiated only for ssrfun.idfun, not for polymorphic up_idfun *)
+by split => //; rewrite (_ : up_idfun = ssrfun.idfun)//; exact: biglub_morph.
+Qed.
 
 HB.instance Definition _ := isCategory.Build (semiCompSemiLattConvType R)
   (fun U : semiCompSemiLattConvType R => U) biglub_affine idfun_is_biglub_affine
@@ -517,7 +521,7 @@ End free_semiCompSemiLattConvType_functor.
 Section forget_semiCompSemiLattConvType_functor.
 Variable R : realType.
 
-Let m2 : CS R -> CV R := idfun.
+Let m2 : CS R -> CV R := up_idfun.
 
 Let h2 := fun (a b : CS R) (f : {hom[CS R] a -> b}) => Hom.Pack (Hom.Class
   (isHom.Axioms_ (m2 a) (m2 b) f (scsl_hom_is_affine f))).
@@ -577,7 +581,7 @@ Let eps1' : F1 \O U1 ~~> FId := fun L => Hom.Pack (Hom.Class (isHom.Axioms_
 Lemma eps1'_natural : naturality _ _ eps1'.
 Proof.
 move=> K L f /=; rewrite funeqE => X /=.
-rewrite compE biglub_morph; congr (|_| _).
+rewrite up_compE biglub_morph; congr (|_| _).
 by rewrite free_semiCompSemiLattConvType_morE.
 Qed.
 
@@ -626,7 +630,7 @@ rewrite eqEsubset eta1E; split=> a.
 Qed.
 
 Lemma triR1 : TriangularLaws.right eta1 eps1.
-Proof. by move=> c; apply funext=> /= x; rewrite eps1E eta1E compE biglub1. Qed.
+Proof. by move=> c; apply funext=> /= x; rewrite eps1E eta1E up_compE biglub1. Qed.
 
 End eps1_eta1.
 
@@ -714,7 +718,7 @@ Lemma gcm_retE (T : Type) (x : choice_of_Type T) :
 Proof.
 rewrite /= /ret_ /Monad_of_category_monad.ret /=.
 rewrite !HCompId !HIdComp /=.
-rewrite /id_f /= /etaC.
+rewrite /= /etaC.
 unlock => /=.
 by rewrite eta0E eta1E.
 Qed.
@@ -735,11 +739,11 @@ Lemma gcm_joinE : Join X = necset_join X.
 Proof.
 apply/necset_ext.
 rewrite /= /join_ /= /Monad_of_category_monad.join /= !HCompId !HIdComp eps1E.
-rewrite functor_o NEqE functor_id compfid.
+rewrite functor_o NEqE functor_id up_compfid.
 rewrite 2!VCompE_nat HCompId HIdComp.
-set E := epsC _; have->: E = [hom idfun] by apply/hom_ext; rewrite epsCE.
+set E := epsC _; have->: E = [hom up_idfun] by apply/hom_ext; rewrite epsCE.
 rewrite functor_id_hom/=.
-rewrite !functor_o functor_id !compfid.
+rewrite !functor_o functor_id !up_compfid.
 set F1J := F1 # _.
 have-> : F1J = @necset_join.F1join0 _ _ :> (_ -> _).
 - apply funext=> x; apply necset_ext=> /=.
@@ -780,14 +784,14 @@ rewrite epsCE.
 (* NB: the equation here involves `comp` in its type, therefore naive rewriting with
    `compE` first matches its type part and leads to a dependent-type error.
    To avoid that, the pattern specifier `in LHS` is necessary. *)
-rewrite ![in LHS]compE.
+rewrite ![in LHS]up_compE.
 rewrite eps0_correct.
 rewrite /fsdistjoin /fsdistmap /= fsdistbindA /=.
 congr fsdistbind.
 by apply: funext => x; rewrite fsdist1bind.
 Qed.
 
-Lemma RetE T : (Ret : idfun T -> N T) = (Ret : FId T -> M R T).
+Lemma RetE T : (Ret : up_idfun T -> N T) = (Ret : FId T -> M R T).
 Proof.
 apply: funext => t /=.
 rewrite /ret_ [in LHS]/=.

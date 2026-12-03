@@ -1,6 +1,6 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot.
 From mathcomp Require Import boolp.
 Require Import preamble.
 From HB Require Import structures.
@@ -79,7 +79,7 @@ Hint Resolve frefl_transparent : core.
 HB.mixin Record isCategory (obj : Type) := {
   el : obj -> Type ;
   inhom : forall a b, (el a -> el b) -> Prop ;
-  idfun_inhom : forall a, @inhom a a idfun ;
+  idfun_inhom : forall a, @inhom a a up_idfun ;
   funcomp_inhom : forall a b c (f : el a -> el b) (g : el b -> el c),
       inhom _ _ f -> inhom _ _ g -> inhom _ _ (g \o f)
 }.
@@ -118,7 +118,7 @@ Section hom_interface.
 Variable C : category.
 Implicit Types a b c : C.
 
-HB.instance Definition _ c := isHom.Build _ _ _ (@idfun (el c)) (idfun_inhom c).
+HB.instance Definition _ c := isHom.Build _ _ _ (@up_idfun (el c)) (idfun_inhom c).
 
 HB.instance Definition _ (a b c : C) (f : {hom b -> c}) (g : {hom a -> b}):=
   isHom.Build _ _ _ (f \o g) (funcomp_inhom (isHom_inhom g) (isHom_inhom f)).
@@ -146,21 +146,21 @@ Proof. by []. Qed.
 
 Lemma hom_compE (a b c : C) (g : {hom b -> c}) (f : {hom a -> b}) x :
   g (f x) = (g \o f) x.
-Proof. exact: compE. Qed.
+Proof. exact: up_compE. Qed.
 
 Import comps_notation.
 
 (* Restricting the components of a composition to homs and using the lemma
    homcompA, we can avoid the infinite sequence of redundunt compositions
-   "_ \o id" or "id \o _" that pops out when we "rewrite !compA".*)
+   "_ \o id" or "id \o _" that pops out when we "rewrite !up_compA".*)
 Lemma hom_compA (a b c d : C) (h : {hom c -> d}) (g : {hom b -> c}) (f : {hom a -> b}) :
   (h \o g) \o f = [\o h, g, f] :> (el a -> el d).
-Proof. exact: compA. Qed.
+Proof. exact: up_compA. Qed.
 
 Example hom_compA' (a b c d : C) (h : {hom c -> d}) (g : {hom b -> c}) (f : {hom a -> b}) :
   (h \o g) \o f = [\o h, g, f].
 Proof.
-rewrite 10!compA.
+rewrite 10!up_compA.
 Undo 1.
 by rewrite !hom_compA.
 (* rewrite !homcompA blocks id's from coming in, thanks to {hom _ ->_} conditions on arguments. *)
@@ -190,7 +190,7 @@ Definition transport_hom (a a' b b' : C) (pa : a = a') (pb : b = b')
           (eq_rect a (fun x => {hom x -> b}) f a' pa)
           b' pb.
 Definition hom_of_eq (a b : C) (p : a = b) : {hom a -> b} :=
-  transport_codom p [hom idfun].
+  transport_codom p [hom up_idfun].
 (* (* this works too; not sure which is better *)
 Definition hom_of_eq (a b : C) (p : a = b) : {hom a -> b} :=
   transport_codom p [hom idfun].
@@ -227,7 +227,7 @@ Module FunctorLaws.
 Section def.
 Variable (C D : category).
 Variable (F : C -> D) (f : forall a b, {hom a -> b} -> {hom F a -> F b}).
-Definition id := forall a, f [hom idfun] = [hom idfun] :> {hom F a -> F a}.
+Definition id := forall a, f [hom up_idfun] = [hom up_idfun] :> {hom F a -> F a}.
 Definition comp := forall a b c (g : {hom b -> c}) (h : {hom a -> b}),
   f [hom g \o h] = [hom f g \o f h].
 End def.
@@ -241,7 +241,7 @@ HB.mixin Record isFunctor (C D : category) (F : C -> D) := {
 HB.structure Definition Functor C D := {F of isFunctor C D F}.
 (*Notation functor := Functor.type.*)
 
-Definition functor_phant (C D : category) of phant (C -> D) := Functor.type C D.
+Definition functor_phant (C D : category) & phant (C -> D) := Functor.type C D.
 Arguments actm [C D] F [a b] f: rename.
 Notation "F # f" := (actm F f) : category_scope.
 Notation "{ 'functor' fCD }" := (functor_phant (Phant fCD))
@@ -250,7 +250,7 @@ Notation "{ 'functor' fCD }" := (functor_phant (Phant fCD))
 Section functor_lemmas.
 Variables (C D : category) (F : {functor C -> D}).
 
-Lemma functor_id a : F # [hom idfun] = idfun :> (el (F a) -> el (F a)).
+Lemma functor_id a : F # [hom up_idfun] = up_idfun :> (el (F a) -> el (F a)).
 Proof. by rewrite functor_id_hom. Qed.
 
 Lemma functor_o a b c (g : {hom b -> c}) (h : {hom a -> b}) :
@@ -294,11 +294,11 @@ Arguments functor_o_head [C D a b c g h d] F.
 
 Section functorid.
 Variables C : category.
-Definition id_f (A B : C) (f : {hom A -> B}) := f.
-Lemma id_id : FunctorLaws.id id_f. Proof. by []. Qed.
-Lemma id_comp : FunctorLaws.comp id_f. Proof. by []. Qed.
-HB.instance Definition _ := isFunctor.Build _ _ idfun id_id id_comp.
-Definition FId : {functor C -> C} := [the {functor _ -> _} of idfun].
+Local Notation id_f := (fun A B : C => @up_idfun {hom A -> B}).
+Let id_id : FunctorLaws.id id_f. Proof. by []. Qed.
+Let id_comp : FunctorLaws.comp id_f. Proof. by []. Qed.
+Let id_class := isFunctor.Build _ _ up_idfun id_id id_comp.
+Definition FId := HB.pack_for {functor C -> C} up_idfun id_class.
 Lemma FIdf (A B : C) (f : {hom A -> B}) : FId # f = f.
 Proof. by []. Qed.
 End functorid.
@@ -368,20 +368,20 @@ Proof.
 split=> [ -> // |]; move: f g => [f [[Hf]]] [g [[Hg]]] /= fg''.
 have fg' : forall a, f a = g a :> {hom _ -> _} by move=> a; rewrite hom_ext fg''.
 move: (functional_extensionality_dep fg') => fg.
-by move: Hf Hg; rewrite fg=> Hf Hg; rewrite (proof_irr _ Hf Hg).
+by move: Hf Hg; rewrite fg=> Hf Hg; rewrite (proof_irr Hf Hg).
 Qed.
 End natural_transformation_lemmas.
 Arguments natural_head [C D F G].
 
 Section id_natural_transformation.
 Variables (C D : category) (F : {functor C -> D}).
-Definition unnattrans_id := fun (a : C) => [hom (@idfun (el (F a)))].
+Definition unnattrans_id := fun (a : C) => [hom (@up_idfun (el (F a)))].
 Definition natural_id : naturality _ _ unnattrans_id.
 Proof. by []. Qed.
 
 HB.instance Definition _ := isNatural.Build C D F F unnattrans_id natural_id.
 Definition NId : F ~> F := [the _ ~> _ of unnattrans_id].
-Lemma NIdE : NId  = (fun a => [hom idfun]) :> (_ ~~> _).
+Lemma NIdE : NId  = (fun a => [hom up_idfun]) :> (_ ~~> _).
 Proof. by []. Qed.
 End id_natural_transformation.
 
@@ -393,11 +393,13 @@ Variable (Iobj : forall c, F c = G c).
 Local Notation tc := (transport_codom (Iobj _)).
 Local Notation td := (transport_dom (esym (Iobj _))).
 Variable (Imor : forall a b (f : {hom a -> b}), tc (F # f) = td (G # f)).
-Definition f : F ~~> G := fun (c : C) => tc [hom idfun].
+Definition f : F ~~> G := fun (c : C) => tc [hom up_idfun].
 Lemma natural : naturality F G f.
 Proof.
 move=> a b h.
-rewrite /f !transport_codomF 2!homcompE 2!compfid.
+rewrite /f !transport_codomF.
+rewrite 2!homcompE/=.
+rewrite 2!up_compfid.
 have /hom_ext -> : [hom (hom_of_eq (Iobj b) \o F # h)] = [hom tc (F # h)]
   by rewrite transport_codomF.
 by rewrite Imor transport_domF homfunK /= esymK.
@@ -410,7 +412,7 @@ Module Exports.
 Arguments n [C D] : simpl never.
 Notation NEq := n.
 Lemma NEqE C D F G Iobj Imor : @NEq C D F G Iobj Imor =
-  (fun a => transport_codom (Iobj _) [hom idfun]) :> (_ ~~> _).
+  (fun a => transport_codom (Iobj _) [hom up_idfun]) :> (_ ~~> _).
 Proof. by []. Qed.
 End Exports.
 End NEq.
@@ -425,7 +427,7 @@ Variables (C D : category) (F G H : {functor C -> D}).
 Variables (g : G ~> H) (f : F ~> G).
 Definition vcomp := fun a => [hom g a \o f a].
 Definition natural_vcomp : naturality _ _ vcomp.
-Proof. by move=> A B h; rewrite compA (natural g) -compA (natural f). Qed.
+Proof. by move=> A B h; rewrite up_compA (natural g) -up_compA (natural f). Qed.
 
 HB.instance Definition _ := isNatural.Build C D F H
   vcomp natural_vcomp.
@@ -457,7 +459,7 @@ Definition hcomp : F' \O F ~~> G' \O G :=
 Lemma natural_hcomp : naturality (F' \O F) (G' \O G) hcomp.
 Proof.
 move=> c0 c1 h.
-rewrite [in LHS]compA (natural t) -[in LHS]compA -[in RHS]compA; congr (_ \o _).
+rewrite [in LHS]up_compA (natural t) -[in LHS]up_compA -[in RHS]up_compA; congr (_ \o _).
 rewrite [in RHS]FCompE -2!functor_o; congr (F' # _); apply hom_ext => /=.
 by rewrite natural.
 Qed.
@@ -486,9 +488,9 @@ Variables (F G : {functor C -> D}) (F' G' : {functor D -> E}) (F'' G'' : {functo
 Variables (s : F ~> G) (t : F' ~> G') (u : F'' ~> G'').
 
 Lemma HCompId c : (t \h NId F) c = t (F c).
-Proof. by rewrite hom_ext HCompE NIdE functor_id compfid. Qed.
+Proof. by rewrite hom_ext HCompE NIdE functor_id up_compfid. Qed.
 Lemma HIdComp c : (NId G' \h s) c = G' # s c.
-Proof. by rewrite hom_ext HCompE NIdE compidf. Qed.
+Proof. by rewrite hom_ext HCompE NIdE up_compidf. Qed.
 (* TODO: introduce the application of a functor to a natural transformation? *)
 
 Let HCompA_def : (u \h t) \h s =
@@ -497,7 +499,7 @@ Let HCompA_def : (u \h t) \h s =
   \v [NEq (F'' \O F') \O F , F'' \O (F' \O F)].
 Proof.
 apply nattrans_ext => c /=.
-rewrite compidf compfid [in LHS]HCompE [in RHS]HCompE.
+rewrite up_compidf up_compfid [in LHS]HCompE [in RHS]HCompE.
 rewrite [in LHS]HCompE hom_compA -functor_o; congr [\o _, _].
 by congr (F'' # _); apply hom_ext; rewrite HCompE.
 Qed.
@@ -520,11 +522,11 @@ Proof.
 by apply nattrans_ext=> a; rewrite VCompE HCompE HIdComp HCompId -natural.
 Qed.
 
-Lemma NIdFId c : NId (@FId C) c = [hom idfun].
+Lemma NIdFId c : NId (@FId C) c = [hom up_idfun].
 Proof. by []. Qed.
 
 Lemma NIdFComp : NId (F' \O F) = NId F' \h NId F.
-Proof. by apply nattrans_ext => c /=; rewrite HCompE /= compidf functor_id. Qed.
+Proof. by apply nattrans_ext => c /=; rewrite HCompE /= up_compidf functor_id. Qed.
 
 (* horizontal and vertical compositions interchange *)
 Variables (H : {functor C -> D}) (H' : {functor D -> E}).
@@ -533,7 +535,7 @@ Lemma HCompACA : (t' \h s') \v (t \h s) = (t' \v t) \h (s' \v s).
 Proof.
 apply nattrans_ext => c /=.
 rewrite 3!HCompE VCompE VCompE_nat functor_o.
-rewrite -[in LHS]compA -[in RHS]compA; congr (_ \o _).
+rewrite -[in LHS]up_compA -[in RHS]up_compA; congr (_ \o _).
 by rewrite natural_head -functor_o.
 Qed.
 End hcomp_lemmas.
@@ -545,8 +547,8 @@ Module TriangularLaws.
 Section triangularlaws.
 Variables (C D : category) (F : {functor C -> D}) (G : {functor D -> C}).
 Variables (eta : FId ~> G \O F) (eps : F \O G ~> FId).
-Definition left := forall c, eps (F c) \o F # (eta c) = idfun.
-Definition right := forall d, G # (eps d) \o eta (G d) = idfun.
+Definition left := forall c, eps (F c) \o F # (eta c) = up_idfun.
+Definition right := forall d, G # (eps d) \o eta (G d) = up_idfun.
 End triangularlaws.
 End TriangularLaws.
 
@@ -589,10 +591,10 @@ Proof. exact: can_inj (@hom_isoK c d). Qed.
 Lemma hom_inv_inj (c : C) (d : D) : injective (@hom_inv c d).
 Proof. exact: can_inj (@hom_invK c d). Qed.
 
-Lemma eta_hom_iso (c : C) : eta A c = hom_iso [hom idfun].
+Lemma eta_hom_iso (c : C) : eta A c = hom_iso [hom up_idfun].
 Proof. by apply hom_ext; rewrite /hom_iso /= functor_id. Qed.
-Lemma eps_hom_inv (d : D) : eps A d = hom_inv [hom idfun].
-Proof. by apply hom_ext; rewrite /hom_inv /= functor_id compfid. Qed.
+Lemma eps_hom_inv (d : D) : eps A d = hom_inv [hom up_idfun].
+Proof. by apply hom_ext; rewrite /hom_inv /= functor_id up_compfid. Qed.
 
 Lemma ext (B : F -| G) : eta A = eta B -> eps A = eps B -> A = B.
 Proof.
@@ -662,7 +664,7 @@ evar (Y : TY).
 have-> : F1 # X = F1 # Y
   by congr (F1 # _); rewrite hom_ext /X /= -(natural eps0); exact: erefl.
 rewrite (functor_o_head F1) FIdf.
-rewrite -!hom_compA triL1 compidf.
+rewrite -!hom_compA/= triL1 up_compidf.
 rewrite -[in RHS](functor_id F1) -(functor_o F1); congr (F1 # _).
 by rewrite hom_ext /= triL0.
 Qed.
@@ -678,7 +680,7 @@ evar (TY : Type).
 evar (Y : TY).
 have-> : G0 # X = G0 # Y
   by congr (G0 # _); rewrite hom_ext /X /= (natural eta1); exact: erefl.
-rewrite (functor_o G0) hom_compA FIdf triR0 compfid.
+rewrite (functor_o G0) hom_compA FIdf triR0 up_compfid.
 rewrite -[in RHS](functor_id G0) -(functor_o G0); congr (G0 # _).
 by rewrite hom_ext /= triR1.
 Qed.
@@ -701,9 +703,9 @@ Section join_laws.
 Variables (C : category) (M : {functor C -> C}) .
 Variables (ret : FId ~~> M) (join : M \O M ~~> M).
 Definition left_unit :=
-  forall a, join a \o ret (M a) = idfun :> (el (M a) -> el (M a)).
+  forall a, join a \o ret (M a) = up_idfun :> (el (M a) -> el (M a)).
 Definition right_unit :=
-  forall a, join a \o M # ret a = idfun :> (el (M a) -> el (M a)).
+  forall a, join a \o M # ret a = up_idfun :> (el (M a) -> el (M a)).
 Definition associativity :=
   forall a, join a \o M # join a = join a \o join (M a) :> (el (M (M (M a))) -> el (M a)).
 End join_laws.
@@ -781,7 +783,7 @@ HB.mixin Record isMonad (C : category) (M : {functor C -> C}) := {
 HB.structure Definition Monad (C : category) := {M of isMonad C M}.
 *)
 
-HB.mixin Record isMonad (C : category) (M : C -> C) of @Functor C C M := {
+HB.mixin Record isMonad (C : category) (M : C -> C) & @Functor C C M := {
   ret : FId ~> [the {functor C -> C} of M] ;
   join : [the {functor C -> C} of M] \O [the {functor C -> C} of M] ~>
          [the {functor C -> C} of M] ;
@@ -803,23 +805,23 @@ Variable (C : category) (M : monad C).
 (* *_head lemmas are for [fun of f] \o ([fun of g] \o ([fun of h] \o ..))*)
 Import comps_notation.
 Lemma joinretM_head a (c : C) (f : {hom c -> M a}) : [\o join _, ret _, f] = f.
-Proof. by rewrite compA joinretM. Qed.
+Proof. by rewrite up_compA joinretM. Qed.
 Lemma joinMret_head a (c : C) (f : {hom c -> M a}) : [\o join _, M # ret _, f] = f.
-Proof. by rewrite compA joinMret. Qed.
+Proof. by rewrite up_compA joinMret. Qed.
 Lemma joinA_head a (c : C) (f : {hom c -> M (M (M a))}) :
   [\o join _, M # join _, f] = [\o join _, join _, f].
-Proof. by rewrite compA joinA. Qed.
+Proof. by rewrite up_compA joinA. Qed.
 End monad_interface.
 
 HB.factory Record Monad_of_ret_join (C : category) (M : C -> C)
-           of @Functor C C M := {
+          & @Functor C C M := {
   ret : FId ~> [the {functor C -> C} of M] ;
   join : M \O M ~> [the {functor C -> C} of M] ;
   joinretM : JoinLaws.left_unit ret join ;
   joinMret : JoinLaws.right_unit ret join ;
   joinA : JoinLaws.associativity join
 }.
-HB.builders Context C M of Monad_of_ret_join C M.
+HB.builders Context C M & Monad_of_ret_join C M.
 Let F := [the {functor _ -> _} of M].
 Let bind (a b : C) (f : {hom a -> M b}) : {hom M a -> M b} := [hom join _ \o (F # f)].
 Let bindE (a b : C) (f : {hom a -> M b}) (m : el (M a)) :
@@ -836,7 +838,7 @@ HB.factory Record Monad_of_ret_bind (C : category) (acto : C -> C) := {
   bindmret : BindLaws.right_neutral bind ret' ;
   bindA : BindLaws.associative bind ;
 }.
-HB.builders Context C M of Monad_of_ret_bind C M.
+HB.builders Context C M & Monad_of_ret_bind C M.
 Let fmap a b (f : {hom a -> b}) := bind [hom ret' b \o f].
 Let bindretf_fun : (forall (a b : C) (f : {hom a -> M b}),
   bind f \o ret' a = f).
@@ -844,7 +846,7 @@ Proof. by apply/bind_left_neutral_hom_fun/bindretf. Qed.
 Let fmap_id : FunctorLaws.id fmap.
 Proof.
 move=> A; apply/hom_ext/funext=>m. rewrite /fmap.
-rewrite/idfun/=.
+rewrite/up_idfun/=.
 rewrite -[in RHS](bindmret m).
 congr (fun f => bind f m).
 by rewrite hom_ext.
@@ -852,7 +854,7 @@ Qed.
 Let fmap_o : FunctorLaws.comp fmap.
 Proof.
 move=> a b c g h; apply/hom_ext/funext=>m; rewrite /fmap/=.
-rewrite compE bindA/=.
+rewrite up_compE bindA/=.
 congr (fun f => bind f m); rewrite hom_ext/=.
 by rewrite -[in RHS]hom_compA bindretf_fun.
 Qed.
@@ -863,7 +865,7 @@ Proof. by move=> A B h; rewrite FIdf bindretf_fun. Qed.
 HB.instance Definition _ := isNatural.Build _ _ FId F
   (ret' : FId ~~> M)(*NB: fails without this type constraint*) ret'_naturality.
 Definition ret := [the FId ~> F of ret'].
-Let join' : F \O F ~~> F := fun _ => bind [hom idfun].
+Let join' : F \O F ~~> F := fun _ => bind [hom up_idfun].
 Let fmap_bind a b c (f : {hom a ->b}) m (g : {hom c ->F a}) :
   (fmap f) (bind g m) = bind [hom fmap f \o g] m.
 Proof. by rewrite /fmap bindA. Qed.
@@ -871,7 +873,7 @@ Let join'_naturality : naturality (F \O F) F join'.
 Proof.
 move => A B h.
 rewrite /join /= funeqE => m /=.
-rewrite compE fmap_bind compE bindA /=.
+rewrite up_compE fmap_bind up_compE bindA /=.
 congr (fun f => bind f m).
 rewrite hom_ext/=.
 rewrite -[in RHS]hom_compA.
@@ -890,7 +892,7 @@ Lemma bindE (a b : C) (f : {hom a -> F b}) (m : el (F a)) :
   bind f m = join b (([the {functor C -> C} of F] # f) m).
 Proof.
 rewrite /join /=.
-rewrite /=bind_fmap/idfun/=.
+rewrite /=bind_fmap/up_idfun/=.
 congr (fun f => bind f m).
 by rewrite hom_ext.
 Qed.
@@ -911,7 +913,7 @@ Proof.
 move => A; rewrite funeqE => mmma.
 rewrite /join/=/join'/=.
 rewrite [X in X _ = _]bind_fmap_fun.
-rewrite [in RHS]compE bindA.
+rewrite [in RHS]up_compE bindA.
 congr (fun f => bind f mmma).
 by rewrite hom_ext.
 Qed.
@@ -1004,7 +1006,7 @@ Let F := [the functor of acto].
 Lemma actmE (a b : CT) (h : {hom a -> b}) : (F # h)%monae = (M # h)%category.
 Proof. by congr (category.actm M); apply hom_ext. Qed.
 
-Definition ret_ : forall A, idfun A -> F A :=
+Definition ret_ : forall A, FId A -> F A :=
   fun A (a : A) => @category.ret _ M A a.
 
 Definition join_ : forall A, [the functor of F \o F] A -> F A :=

@@ -1,8 +1,8 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
 Ltac typeof X := type of X.
 Require Import ssrmatching.
-From mathcomp Require Import all_ssreflect.
+From mathcomp Require Import boot.
 From mathcomp Require boolp.
 Require Import preamble.
 From HB Require Import structures.
@@ -51,7 +51,7 @@ Require Import hierarchy.
 (*                                                                            *)
 (******************************************************************************)
 
-Reserved Notation "f ^`2" (format "f ^`2", at level 3).
+Reserved Notation "f ^`2" (format "f ^`2", at level 1).
 Reserved Notation "F ## g" (at level 11).
 Reserved Notation "E .-operation M" (at level 2, format "E  .-operation  M").
 Reserved Notation "E .-aoperation M" (at level 2, format "E  .-aoperation  M").
@@ -85,8 +85,8 @@ Lemma mfoldl_rev (T R : UU0) (f : R -> T -> R) (z : R)
     (s : seq T -> M (seq T)) :
   foldl f z (o) (rev (o) s) = foldr (fun x => f^~ x) z (o) s.
 Proof.
-apply boolp.funext => x; rewrite !fcompE 3!fmapE !bindA.
-by bind_ext => ?; rewrite bindretf compE foldl_rev.
+apply funext => x; rewrite !fcompE 3!fmapE !bindA.
+by bind_ext => ?; rewrite bindretf up_compE foldl_rev.
 Qed.
 Local Close Scope mprog.
 
@@ -174,10 +174,10 @@ Definition squaring_actm (A B : UU0) (f : A -> B) : squaring A -> squaring B :=
 Section squaring_instance.
 
 Let squaring_id : FunctorLaws.id squaring_actm.
-Proof. by move=> A /=; apply boolp.funext => -[x1 x2]. Qed.
+Proof. by move=> A /=; apply funext => -[x1 x2]. Qed.
 
 Let squaring_comp : FunctorLaws.comp squaring_actm.
-Proof. by move=> A B C g h /=; apply boolp.funext => -[x1 x2]. Qed.
+Proof. by move=> A B C g h /=; apply funext => -[x1 x2]. Qed.
 
 HB.instance Definition _ :=
   isFunctor.Build squaring squaring_id squaring_comp.
@@ -198,10 +198,10 @@ Definition curry_actm (A B : UU0) (f : A -> B) : curryF X A -> curryF X B :=
   fun x : X * A => (x.1, f x.2).
 
 Let curry_id : FunctorLaws.id curry_actm.
-Proof. by rewrite /FunctorLaws.id => A; apply boolp.funext => -[]. Qed.
+Proof. by rewrite /FunctorLaws.id => A; apply funext => -[]. Qed.
 
 Let curry_comp : FunctorLaws.comp curry_actm.
-Proof. by rewrite /FunctorLaws.comp => A B C g h; apply boolp.funext => -[]. Qed.
+Proof. by rewrite /FunctorLaws.comp => A B C g h; apply funext => -[]. Qed.
 
 HB.instance Definition _ :=
   @isFunctor.Build (curryF X) curry_actm curry_id curry_comp.
@@ -217,14 +217,14 @@ Definition uncurry_actm (X A B : UU0) (f : A -> B) : uncurryF X A -> uncurryF X 
 
 Let uncurry_id X : FunctorLaws.id (@uncurry_actm X).
 Proof.
-rewrite /FunctorLaws.id => A; rewrite /uncurry_actm; apply boolp.funext => ?.
-by rewrite compidf.
+rewrite /FunctorLaws.id => A; rewrite /uncurry_actm; apply funext => ?.
+by rewrite up_compidf.
 Qed.
 
 Let uncurry_comp X : FunctorLaws.comp (@uncurry_actm X).
 Proof.
-rewrite /FunctorLaws.comp => A B C g h; rewrite /uncurry_actm; apply boolp.funext => ?.
-by rewrite compE compA.
+rewrite /FunctorLaws.comp => A B C g h; rewrite /uncurry_actm; apply funext => ?.
+by rewrite up_compE up_compA.
 Qed.
 
 HB.instance Definition _ X :=
@@ -301,21 +301,21 @@ Lemma fmap_oE (M : functor) (A B C : UU0) (f : A -> B) (g : C -> A) (m : M C) :
   (M # (f \o g)) m = (M # f) ((M # g) m).
 Proof. by rewrite functor_o. Qed.
 
-Definition NId (C : functor) := fun A => @idfun (C A).
-
 Section id_natural_transformation.
 Variables C : functor.
 
-Let natural_id : naturality C C (@NId C). Proof. by []. Qed.
+Let nid : C ~~> C := fun A => @up_idfun (C A).
 
-HB.instance Definition _ := isNatural.Build C C (@NId C) natural_id.
+Let natural_nid : naturality C C nid. Proof. by []. Qed.
+
+Let class := isNatural.Build C C nid natural_nid.
+
+Definition NId := HB.pack_for (C ~> C) nid class.
 
 End id_natural_transformation.
 
-Arguments NId C [A].
-
-Definition vcomp (C D E : functor) (g : D ~> E) (f : C ~> D) :=
-  fun A : UU0 => g A \o f A.
+Definition vcomp (C D E : functor) (g : D ~> E) (f : C ~> D) : C ~~> E :=
+  locked (fun A : UU0 => g A \o f A).
 
 Section vertical_composition.
 Variables (C D E : functor) (g : D ~> E) (f : C ~> D).
@@ -324,7 +324,7 @@ Local Notation "g \v f" := (vcomp g f).
 
 Let natural_vcomp : naturality _ _ (g \v f).
 Proof.
-by move=> A B h; rewrite /vcomp; unlock; rewrite compA natural -compA natural.
+by move=> A B h; rewrite /vcomp; unlock; rewrite up_compA natural -up_compA natural.
 Qed.
 
 HB.instance Definition _ := isNatural.Build C E (g \v f) natural_vcomp.
@@ -333,7 +333,7 @@ End vertical_composition.
 
 Notation "f \v g" := [the _ ~> _ of vcomp f g].
 
-Lemma vcompE (F G H : functor) (n1 : F ~> H) (n2 : G ~> F) X :
+Lemma vcompE (F G H : functor) (n1 : F ~> H) (n2 : G ~> F) (X : UU0) :
   (n1 \v n2) X = n1 X \o n2 X.
 Proof. by rewrite /= /vcomp /=; unlock. Qed.
 
@@ -348,10 +348,10 @@ Definition hcomp (F G F' G' : functor) (s : F ~> G) (t : F' ~> G')
 Section horizontal_composition.
 Variables (F G F' G' : functor) (s : F ~> G) (t : F' ~> G').
 
-Lemma natural_hcomp : naturality (F' \o F) (G' \o G) (hcomp s t).
+Let natural_hcomp : naturality (F' \o F) (G' \o G) (hcomp s t).
 Proof.
 move=> A B h.
-rewrite [LHS]compA (natural t) -[LHS]compA -[in RHS]compA.
+rewrite [LHS]up_compA (natural t) -[LHS]up_compA -[in RHS]up_compA.
 by congr (_ \o _); rewrite FCompE -2!functor_o (natural s).
 Qed.
 
@@ -370,7 +370,7 @@ Definition fun_app_nt (S F G : functor) (nt : F ~> G) : S \o F ~~> S \o G :=
 Section functor_natural_transformation.
 Variables (S F G : functor) (nt : F ~> G).
 
-Lemma natural_fun_app_nt : naturality (S \o F) (S \o G) (fun_app_nt nt).
+Let natural_fun_app_nt : naturality (S \o F) (S \o G) (fun_app_nt nt).
 Proof.
 by move=> *; rewrite /fun_app_nt 2!FCompE -2!(@functor_o S) natural.
 Qed.
@@ -393,18 +393,18 @@ Lemma functor_app_natural_hcomp (S F G : functor) (nt : F ~> G) :
   S ## nt = [the _ ~> _ of NId S] \h nt.
 Proof. by apply nattrans_ext => a; rewrite functor_app_naturalE. Qed.
 
-Definition fork : idfun ~~> squaring := fun (A : UU0) (a : A) => (a, a).
+Definition fork : FId ~~> squaring := fun (A : UU0) (a : A) => (a, a).
 
 Section natural_transformation_example.
 
 Let fork_natural : naturality _ _ fork. Proof. by []. Qed.
 
-HB.instance Definition _ := isNatural.Build idfun squaring fork fork_natural.
+HB.instance Definition _ := isNatural.Build FId squaring fork fork_natural.
 
 End natural_transformation_example.
 
-Definition eta_type (f g : functor) := idfun ~> g \o f.
-Definition eps_type (f g : functor) := f \o g ~> idfun.
+Definition eta_type (f g : functor) := FId ~> g \o f.
+Definition eps_type (f g : functor) := f \o g ~> FId.
 
 Module TriangularLaws.
 Section triangularlaws.
@@ -436,16 +436,16 @@ Notation "F -| G" := (AdjointFunctor.t F G).
 Section adjoint_example.
 Variable (X : UU0).
 
-Definition curry_eps : curryF X \o uncurryF X ~~> idfun :=
+Definition curry_eps : curryF X \o uncurryF X ~~> FId :=
   fun (A : UU0) (af : X * (X -> A)) => af.2 af.1.
 
-Let curry_eps_naturality : naturality (curryF X \o uncurryF X) idfun curry_eps.
+Let curry_eps_naturality : naturality (curryF X \o uncurryF X) FId curry_eps.
 Proof. by []. Qed.
 
 HB.instance Definition _ := isNatural.Build
-  (curryF X \o uncurryF X) idfun curry_eps curry_eps_naturality.
+  (curryF X \o uncurryF X) FId curry_eps curry_eps_naturality.
 
-Definition curry_eta : idfun ~~> uncurryF X \o curryF X :=
+Definition curry_eta : FId ~~> uncurryF X \o curryF X :=
   fun (A : UU0) (a : A) => pair^~ a.
 
 Let curry_eta_naturality : naturality _ (uncurryF X \o curryF X) curry_eta.
@@ -457,9 +457,9 @@ HB.instance Definition _ := isNatural.Build
 Lemma adjoint_currry : curryF X -| uncurryF X.
 Proof.
 apply: (@AdjointFunctor.mk _ _ curry_eta curry_eps).
-by move=> A; rewrite /TriangularLaws.left; apply boolp.funext => -[].
+by move=> A; rewrite /TriangularLaws.left; apply funext => -[].
 move=> A; rewrite /TriangularLaws.right /uncurryF /curry_eps /curry_eta /uncurryF.
-by rewrite /= /uncurry_actm /= /comp /=; apply boolp.funext => f; apply boolp.funext.
+by apply funext => f; apply funext.
 Qed.
 
 End adjoint_example.
@@ -484,7 +484,7 @@ Proof.
 move => A B h.
 rewrite (_ : [the functor of M \o M] # h = g # ([the functor of f \o g] # (f # h))) //.
 rewrite (_ : _ \o g # ([the functor of f \o g] # (f # h)) =
-  g # (@eps (f B) \o ([the functor of f \o g] # (f # h)))); last by rewrite -functor_o.
+  g # (@eps (f B) \o ([the functor of f \o g] # (f # h)))); first by rewrite -functor_o.
 rewrite -natural FIdE.
 rewrite [in LHS]FCompE.
 rewrite /mu.
@@ -503,13 +503,13 @@ Lemma bindetaf : BindLaws.left_neutral (bind eps) eta.
 Proof.
 rewrite /BindLaws.left_neutral => A B a h.
 rewrite /bind /mu.
-rewrite -(compE ([the functor of g \o f] # h)) (natural eta) -(compE (g # _)) compA.
+rewrite -(up_compE ([the functor of g \o f] # h)) (natural eta) -(up_compE (g # _)) up_compA.
 by rewrite AdjointFunctor.tri_right.
 Qed.
 Lemma bindmeta : BindLaws.right_neutral (bind eps) eta.
 Proof.
 rewrite /BindLaws.right_neutral => A m.
-rewrite /bind /mu -(compE (g # _)).
+rewrite /bind /mu -(up_compE (g # _)).
 by rewrite -functor_o AdjointFunctor.tri_left functor_id.
 Qed.
 Lemma law3 : BindLaws.associative (bind eps).
@@ -517,19 +517,19 @@ Proof.
 rewrite /BindLaws.associative => A B C x ab bc.
 rewrite /bind.
 set N := M f g.  set j := mu eps.
-rewrite [X in _ = j C X](_ : _ = (N # (j C)) ((N # (N # bc)) ((N # ab) x))); last first.
+rewrite [X in _ = j C X](_ : _ = (N # (j C)) ((N # (N # bc)) ((N # ab) x))).
   rewrite functor_o.
-  rewrite compE.
+  rewrite up_compE.
   congr ((N # j C) _).
   rewrite functor_o.
-  by rewrite (compE _ _ x).
+  by rewrite (up_compE _ _ x).
 move: muMA (muM_natural bc).
 rewrite -/N -/j.
 move=> muMA.
 (*rewrite FCompE.*)
 have -> : (N # bc) (j B ((N # ab) x)) = (N # bc \o j B) ((N # ab) x) by [].
 move=> ->.
-rewrite compE.
+rewrite up_compE.
 rewrite [LHS](_ : _ = (j C \o j (N C)) ((N # (N # bc)) ((N # ab) x))) //.
 by rewrite muMA.
 Qed.
@@ -546,34 +546,34 @@ Hypothesis H : F -| U.
 Let eta : eta_type F U := AdjointFunctor.eta H.
 Let eps : eps_type F U := AdjointFunctor.eps H.
 
-Definition uni : idfun ~~> (U0 \o U) \o (F \o F0) :=
+Definition uni : FId ~~> (U0 \o U) \o (F \o F0) :=
   fun A : UU0 => U0 # eta (F0 A) \o eta0 A.
 
-Let uni_naturality : naturality idfun ((U0 \o U) \o (F \o F0)) uni.
+Let uni_naturality : naturality FId ((U0 \o U) \o (F \o F0)) uni.
 Proof.
 move=> A B h; rewrite FIdE.
-rewrite -[RHS]compA.
+rewrite -[RHS]up_compA.
 rewrite -(natural (AdjointFunctor.eta H0)).
-rewrite [LHS]compA.
-rewrite [RHS]compA.
+rewrite [LHS]up_compA.
+rewrite [RHS]up_compA.
 congr (_ \o _).
 rewrite (FCompE U0 F0) -[in RHS](@functor_o U0) -[in LHS](@functor_o U0).
-congr (_ # _).
+congr (U0 # _).
 by rewrite -(natural (AdjointFunctor.eta H)).
 Qed.
 
 HB.instance Definition _ := isNatural.Build _ _ uni uni_naturality.
 
-Definition couni : (F \o F0) \o (U0 \o U) ~~> idfun :=
+Definition couni : (F \o F0) \o (U0 \o U) ~~> FId :=
   fun A : UU0 => eps A \o F # eps0 (U A).
 
 Let couni_naturality : naturality ((F \o F0) \o (U0 \o U)) _ couni.
 Proof.
 move=> A B h.
-rewrite [LHS]compA.
+rewrite [LHS]up_compA.
 rewrite {}(natural (AdjointFunctor.eps H)).
-rewrite -[LHS]compA.
-rewrite -[RHS]compA; congr (_ \o _).
+rewrite -[LHS]up_compA.
+rewrite -[RHS]up_compA; congr (_ \o _).
 rewrite [in LHS]FCompE -[in LHS](@functor_o F) [in LHS](natural (AdjointFunctor.eps H0)).
 by rewrite -[in RHS](@functor_o F).
 Qed.
@@ -584,20 +584,20 @@ Lemma composite_adjoint : F \o F0 -| U0 \o U.
 Proof.
 apply: (@AdjointFunctor.mk _ _ uni couni).
   rewrite /TriangularLaws.left => A.
-  rewrite FCompE -[LHS]compA.
+  rewrite FCompE -[LHS]up_compA.
   rewrite -(@functor_o F).
-  rewrite (_ : @eps0 _ \o F0 # _ = @eta (F0 A)).
+  rewrite (_ : @eps0 _ \o F0 # _ = @eta (F0 A)); last first.
     exact: (AdjointFunctor.tri_left H).
-  rewrite functor_o [LHS]compA -FCompE.
-  rewrite -(natural (AdjointFunctor.eps H0)) /= FIdE -[LHS]compA.
-  by rewrite (AdjointFunctor.tri_left H0) compfid.
+  rewrite functor_o [LHS]up_compA -FCompE.
+  rewrite -(natural (AdjointFunctor.eps H0)) /= FIdE -[LHS]up_compA.
+  by rewrite (AdjointFunctor.tri_left H0) up_compfid.
 rewrite /TriangularLaws.right => A.
 rewrite /couni /uni /=.
-rewrite [LHS]compA -[RHS](AdjointFunctor.tri_right H0 (U A)); congr (_ \o _).
+rewrite [LHS]up_compA -[RHS](AdjointFunctor.tri_right H0 (U A)); congr (_ \o _).
 rewrite FCompE -(@functor_o U0); congr (_ # _).
-rewrite functor_o -compA.
+rewrite functor_o -up_compA.
 rewrite (natural (AdjointFunctor.eta H)) FIdE.
-by rewrite [LHS]compA (AdjointFunctor.tri_right H) compidf.
+by rewrite [LHS]up_compA (AdjointFunctor.tri_right H) up_compidf.
 Qed.
 
 End composite_adjoint.
@@ -640,11 +640,11 @@ Qed.
 
 End algebraic_operation_interface.
 
-(*Lemma monad_of_ret_bind_ext (F G : functor) (RET1 : idfun ~> F) (RET2 : idfun ~> G)
+(*Lemma monad_of_ret_bind_ext (F G : functor) (RET1 : FId ~> F) (RET2 : FId ~> G)
   (bind1 : forall A B : UU0, F A -> (A -> F B) -> F B)
   (bind2 : forall A B : UU0, G A -> (A -> G B) -> G B) :
   forall (FG : F = G),
-  RET1 = eq_rect _ (fun m : functor => idfun ~> m) RET2 _ ((*beuh*) (esym FG)) ->
+  RET1 = eq_rect _ (fun m : functor => FId ~> m) RET2 _ ((*beuh*) (esym FG)) ->
   bind1 = eq_rect _ (fun m : functor => forall A B : UU0, m A -> (A -> m B) -> m B) bind2 _ (esym FG) ->
   forall H1 K1 H2 K2 H3 K3,
   Monad_of_ret_bind F RET1 bind1 H1 H2 H3 =
@@ -670,7 +670,7 @@ Lemma strength_unit A : snd = M # snd \o strength (A:=unit) (B:=A).
 Proof.
 apply functional_extensionality => x.
 case: x => i ma.
-rewrite compE strengthE.
+rewrite up_compE strengthE.
 rewrite -fmapE fmap_bind fcomp_def.
 rewrite bindE.
 have ->: Join ((M # (M # snd \o (fun y : A => Ret (i, y)))) ma) =
@@ -679,7 +679,7 @@ have ->: Join ((M # (M # snd \o (fun y : A => Ret (i, y)))) ma) =
 rewrite functor_o.
 have ->: ((M # snd \o Join) \o (M # Ret \o M # pair i)) ma =
 (M # snd \o (Join \o M # Ret) \o M # pair i) ma by done.
-rewrite joinMret compfid.
+rewrite joinMret up_compfid.
 rewrite -functor_o.
 have ->: snd \o pair i = id by done.
 by rewrite functor_id.
@@ -698,11 +698,10 @@ Proof. by []. Qed.
 Lemma naturality_mpair (M : monad) (A B : UU0) (f : A -> B) (g : A -> M A):
   (M # f^`2) \o (mpair \o g^`2) = mpair \o ((M # f) \o g)^`2.
 Proof.
-apply boolp.funext => -[a0 a1].
-rewrite compE fmap_bind.
-rewrite compE mpairE compE bind_fmap; bind_ext => a2.
-rewrite fcompE fmap_bind 2!compE bind_fmap; bind_ext => a3.
-by rewrite fcompE -(compE (M # f^`2)) (natural ret) FIdE.
+apply/funext => -[a0 a1]/=.
+rewrite !up_compE fmap_bind/= bind_fmap; bind_ext => a2/=.
+rewrite fcompE fmap_bind 2!up_compE bind_fmap; bind_ext => a3/=.
+by rewrite fcompE -(up_compE (M # f^`2)) (natural ret) FIdE.
 Qed.
 
 Definition commute {M : monad} A B (m : M A) (n : M B) C (f : A -> B -> M C) : Prop :=
@@ -764,9 +763,9 @@ change
     .
 rewrite joinA'.
 (*
-rewrite fmap_bind. compE [in RHS]/= bind_fmap; bind_ext => a2.
-rewrite fcompE fmap_bind compE bind_fmap; bind_ext => a3.
-by rewrite fcompE -(compE (fmap M # f^`2)) fmap_ret.
+rewrite fmap_bind. up_compE [in RHS]/= bind_fmap; bind_ext => a2.
+rewrite fcompE fmap_bind up_compE bind_fmap; bind_ext => a3.
+by rewrite fcompE -(up_compE (fmap M # f^`2)) fmap_ret.
 Qed.
 *)
 Abort.

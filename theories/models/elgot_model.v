@@ -1,6 +1,6 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot.
 From mathcomp Require boolp.
 From HB Require Import structures.
 Require Import preamble hierarchy monad_lib fail_lib state_lib trace_lib.
@@ -64,12 +64,12 @@ Proof. by []. Qed.
 
 Lemma elgotS_map {X Y} (f : X -> Y) : elgotS # f = (reader S \o M \o writer S) # f.
 Proof.
-apply: boolp.funext => x.
-rewrite -compA FCompE FCompE//= reader_map.
-apply: boolp.funext => s //=.
-rewrite compE !fmapE//=.
+apply: funext => x.
+rewrite -up_compA FCompE FCompE//= reader_map.
+apply: funext => s //=.
+rewrite up_compE !fmapE//=.
 congr bind.
-by apply: boolp.funext => -[].
+by apply: funext => -[].
 Qed.
 
 (* was wBisimDS in [1] (now it is ElgotS.wB) *)
@@ -110,7 +110,7 @@ Lemma whilel (f g : A -> elgotS (B + A)) (a : A) :
 Proof.
 rewrite /wB /while /uncurry /curry => Hfg s.
 apply: whilewB => -[a' s'] /=.
-rewrite !compE !fmapE /=.
+rewrite !up_compE !fmapE /=.
 exact: bindmwB.
 Qed.
 
@@ -118,7 +118,7 @@ Lemma fixpoint (f : A -> elgotS (B + A)) (a : A) :
   while f a ≈ (f a >>= sum_rect (fun=> elgotS B) Ret (while f)).
 Proof.
 move=> s.
-rewrite /while /curry /dist1/= MS_bindE /uncurry/= fixpointwB compE/= fmapE !bindA.
+rewrite /while /curry /dist1/= MS_bindE /uncurry/= fixpointwB up_compE/= fmapE !bindA.
 by apply: bindfwB=> -[[b'|a'] s'] /=; rewrite bindretf.
 Qed.
 
@@ -133,22 +133,22 @@ Proof.
 rewrite /bindS /while /curry /uncurry => s //=.
 rewrite naturalitywB /=.
 apply: whilewB => -[] s' a' /=.
-rewrite !compE 2!fmapE /=MS_bindE !bindA.
+rewrite !up_compE 2!fmapE /=MS_bindE !bindA.
 apply: bindfwB => sba //=.
 rewrite /dist1 /uncurry bindretf.
 case: sba => [[b''|a''] s''] /=.
-- rewrite elgotS_map -compA !FCompE !compE/= reader_map/= compE fmapE fmapE bindA.
+- rewrite elgotS_map -up_compA !FCompE !up_compE/= reader_map/= up_compE fmapE fmapE bindA.
   apply: bindfwB => cs /=.
   rewrite bindretf /= writer_map /=.
   by case: cs.
-- rewrite elgotS_map -compA !FCompE !compE/= reader_map/= compE fmapE fmapE bindA.
+- rewrite elgotS_map -up_compA !FCompE !up_compE/= reader_map/= up_compE fmapE fmapE bindA.
   apply: bindfwB => cs/=.
   rewrite bindretf /= writer_map /=.
   by case: cs.
 Qed.
 
 Lemma codiagonal {A B} (f : A -> elgotS ((B + A) + A)) (a : A) :
-  while ((elgotS # ((sum_rect (fun => (B + A)%type) idfun inr))) \o f) a
+  while ((elgotS # ((sum_rect (fun => (B + A)%type) up_idfun inr))) \o f) a
   ≈
   while (while f) a.
 Proof.
@@ -156,15 +156,15 @@ rewrite /while /curry /wB => s.
 setoid_symmetry.
 apply: wBisim_trans.
   apply whilewB => -[] s' a' /=.
-  by rewrite /uncurry compE fmapE naturalitywB.
+  by rewrite /uncurry up_compE fmapE naturalitywB.
 rewrite -codiagonalwB elgotS_map.
 apply: whilewB => -[] a'' s'' //=.
-rewrite !compE //= !fmapE.
-have -> : ((reader S \o M) \o writer S) # sum_rect (fun=> (B + A)%type) idfun inr =
-          reader S # (M # (writer S # sum_rect (fun=> (B + A)%type) idfun inr)).
-  by rewrite -compA FCompE.
-rewrite compE reader_map compE/= fmapE !bindA.
-by apply: bindfwB => -[[[bl|al']|al] sl]; rewrite !bindretf/= !compE/= fmapE !bindretf.
+rewrite !up_compE //= !fmapE.
+have -> : ((reader S \o M) \o writer S) # sum_rect (fun=> (B + A)%type) up_idfun inr =
+          reader S # (M # (writer S # sum_rect (fun=> (B + A)%type) up_idfun inr)).
+  by rewrite -up_compA FCompE.
+rewrite up_compE reader_map up_compE/= fmapE !bindA.
+by apply: bindfwB => -[[[bl|al']|al] sl]; rewrite !bindretf/= !up_compE/= fmapE !bindretf.
 Qed.
 
 Lemma uniform {A B C} (f : A -> elgotS (B + A)) (g : C -> elgotS (B + C))
@@ -180,13 +180,15 @@ rewrite /while /curry /=.
 set h' := fun cs : C * S => let (c, s) := cs in (h c, s).
 have -> : (h c, s) = h' (c, s) by [].
 apply: (uniformwB _ _ _ _ _ h') => -[c' s'].
-rewrite {}/h' /= compE/= fmapE (H c') compE fmapE /= !bindA.
+rewrite {}/h' /= up_compE/= fmapE (H c') up_compE fmapE /= !bindA.
 by apply: bindfwB => -[[?|?] ?];
-  rewrite /=bindretf !compE/= fmapE !bindretf/= !compE/= fmapE bindretf.
+  rewrite /=bindretf !up_compE/= fmapE !bindretf/= !up_compE/= fmapE bindretf.
 Qed.
 
-HB.instance Definition _ := @hasWBisim.Build elgotS wB
-  (@refl) (@sym) (@trans) (@bindl) (@bindr).
+HB.instance Definition _ := @hasPreorder.Build elgotS wB
+  (@refl) (@trans) (@bindl) (@bindr).
+
+HB.instance Definition _ := @hasEquivalence.Build elgotS (@sym).
 
 HB.instance Definition _ := @isMonadElgot.Build elgotS (@while)
   (@whilel) (@fixpoint) (@naturality) (@codiagonal) (@uniform).
@@ -235,7 +237,7 @@ Proof. by rewrite{1}/bind/=/bindX. Qed.
 
 Lemma bindl {A B} (f : A -> elgotX B) (d1 d2 : elgotX A) :
   d1 ≈ d2 -> d1 >>= f ≈ d2 >>= f.
-Proof. by move => Hd12; rewrite bindXE (bindmwB _ _ _ _ _ Hd12). Qed.
+Proof. by move => Hd12; rewrite bindXE (bindmwB Hd12). Qed.
 
 Lemma bindr {A B} (f g : A -> elgotX B) (d : elgotX A) :
   (forall a, f a ≈ g a) -> d >>= f ≈ d >>= g.
@@ -244,7 +246,7 @@ move => H.
 rewrite! bindXE.
 set f' := fun c => _.
 set g' := fun c => _.
-rewrite (bindfwB _ _ f' g') // => a.
+rewrite (bindfwB (g:=g')) // => a.
 subst f' g'.
 by case: a.
 Qed.
@@ -252,8 +254,8 @@ Qed.
 Lemma fixpoint {A B} (f : A -> elgotX (B + A)) (a : A) :
   while f a ≈ f a >>= sum_rect (fun => elgotX B ) Ret (while f).
 Proof.
-rewrite /while /elgotXA fixpointwB /= !compE/= fmapE /= bindA.
-apply (bindfwB _ _ _ _ (f a)) => uba.
+rewrite /while /elgotXA fixpointwB /= !up_compE/= fmapE /= bindA.
+apply (bindfwB (d:=f a)) => uba.
 by case: uba => [u|[b'|a']] /=; rewrite bindretf.
 Qed.
 
@@ -265,17 +267,17 @@ Lemma naturality {A B C} (f : A -> elgotX (B + A)) (g : B -> elgotX C) (a : A) :
 Proof.
 rewrite /while /elgotXA bindXE naturalitywB.
 apply: whilewB => a' /=.
-rewrite !compE/= 2!fmapE !bindA.
-apply: (bindfwB _ _ _ _ (f a')).
+rewrite !up_compE/= 2!fmapE !bindA.
+apply: (bindfwB (d:=f a')).
 move=> [u|[b''|a'']] /=.
-- by rewrite !bindretf/= compE/= fmapE bindretf.
-- rewrite !bindretf/= !compE/= fmapE /= fmapE bindA.
+- by rewrite !bindretf/= up_compE/= fmapE bindretf.
+- rewrite !bindretf/= !up_compE/= fmapE /= fmapE bindA.
   by apply: bindfwB => -[u|c]; rewrite bindretf.
-- by rewrite bindretf/= !compE/= !fmapE !bindretf.
+- by rewrite bindretf/= !up_compE/= !fmapE !bindretf.
 Qed.
 
 Lemma codiagonal {A B} (f : A -> elgotX ((B + A) + A)) (a : A) :
-  while ((elgotX # (sum_rect (fun => (B + A)%type) idfun inr)) \o f ) a
+  while ((elgotX # (sum_rect (fun => (B + A)%type) up_idfun inr)) \o f ) a
   ≈
   while (while f) a.
 Proof.
@@ -285,12 +287,12 @@ setoid_symmetry.
 apply: wBisim_trans.
   apply whilewB => a' /=.
   set m := {1}(hierarchy.while _ ).
-  by rewrite !compE/= (fmapE g (m a')) naturalitywB.
+  by rewrite !up_compE/= (fmapE g (m a')) naturalitywB.
 rewrite -codiagonalwB.
 apply whilewB => a' /=.
-rewrite !compE/= !fmapE !bindA.
+rewrite !up_compE/= !fmapE !bindA.
 apply: bindfwB.
-by move=> [u|[[b|a1]|a2]] /=; rewrite !bindretf/= !compE/= fmapE bindretf /= bindretf.
+by move=> [u|[[b|a1]|a2]] /=; rewrite !bindretf/= !up_compE/= fmapE bindretf /= bindretf.
 Qed.
 
 Lemma whilel {A B} (f g : A -> elgotX (B + A)) (a : A) :
@@ -299,7 +301,7 @@ Proof.
 move=> Hfg.
 rewrite /while /elgotXA.
 apply: whilewB => a' /=.
-rewrite !compE !fmapE.
+rewrite !up_compE !fmapE.
 apply: bindmwB.
 exact: Hfg.
 Qed.
@@ -313,15 +315,17 @@ Proof.
 move=> H c.
 rewrite /while.
 apply: (uniformwB _ _ _ (elgotXA \o f)) => c' /=.
-rewrite /elgotXA/= !compE !fmapE (H c') !bindA.
+rewrite /elgotXA/= !up_compE !fmapE (H c') !bindA.
 apply: bindfwB.
-by move=> [x|[b''|c'']]; rewrite /= !bindretf /= !compE fmapE !bindretf // fmapE bindretf.
+by move=> [x|[b''|c'']]; rewrite /= !bindretf /= !up_compE fmapE !bindretf // fmapE bindretf.
 Qed.
 
 HB.instance Definition _ := MonadExcept.on elgotX.
 
-HB.instance Definition _ := @hasWBisim.Build elgotX (@wB)
-  refl sym trans (@bindl) (@bindr).
+HB.instance Definition _ := @hasPreorder.Build elgotX (@wB)
+  refl trans (@bindl) (@bindr).
+
+HB.instance Definition _ := @hasEquivalence.Build elgotX sym.
 
 HB.instance Definition _ := @isMonadElgot.Build elgotX (@while)
   (@whilel) (@fixpoint) (@naturality) (@codiagonal) (@uniform).
@@ -383,15 +387,24 @@ move => Hx HInv.
 case: (StopP (ElgotX.while f x)) =>
   [[[u' /Stop_wBisimsRet/wBisims_wBisim Hs
     |x' /Stop_wBisimsRet [n Hs]]]|/Diverge_wBisim_spinP Hs].
-- by rewrite /bassert ElgotX.bindXE Hs !bindretf bindXE !bindretf.
+- rewrite /bassert.
+  rewrite ElgotX.bindXE.
+  rewrite Hs.
+  rewrite [X in X ≈e _]bindA.
+  rewrite [X in X ≈e _]bindretf.
+  rewrite [X in _ ≈e X]bindretf.
+  by do ? rewrite [X in X ≈e _]bindretf.
 - rewrite steps_Now in Hs.
   move: x x' Hx Hs.
   elim: n => [/=|n IH] x x' Hx;
-             rewrite ElgotXwhileE whileE /ElgotX.elgotXA functions.compE fmapE.
+             rewrite ElgotXwhileE whileE /ElgotX.elgotXA up_compE fmapE.
   + case Hb: (f x) => [uxx|d].
     * case: uxx Hb => [u//|[y/=|y/=]] Hb;
                       rewrite bindretf/=bindretf.
-      - by rewrite/bassert bindXE bindretf.
+      - rewrite /bassert.
+        rewrite bindXE/=.
+        rewrite bindA.
+        by rewrite bindretf.
       - rewrite/bassert bindXE bindretf => _.
         move: (HInv x Hx).
         by rewrite Hb !bindretf.
@@ -414,8 +427,8 @@ case: (StopP (ElgotX.while f x)) =>
       rewrite /bassert !bind_Later.
       rewrite wBisim_Later -bindXE.
       rewrite -{2}IH' /bassert.
-        by [].
-      by move/assertE: HH.
+        by move/assertE: HH.
+      by [].
     rewrite/bassert !bindXE !bindA !bind_Later /= => Hd' Hs.
     apply wBLater.
     rewrite -!bindA -bindXE -/(bassert p _).

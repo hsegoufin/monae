@@ -1,6 +1,6 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot.
 Require Import ipreamble.
 From HB Require Import structures.
 Require Import ihierarchy imonad_lib ifail_lib istate_lib.
@@ -71,12 +71,12 @@ HB.factory Record isMonadM_ret_bind (M N : monad) (e : M ~~> N) := {
   monadMret : MonadMLaws.ret e ;
   monadMbind : MonadMLaws.bind e }.
 
-HB.builders Context (M N : monad) (e : M ~~> N) of isMonadM_ret_bind M N e.
+HB.builders Context (M N : monad) (e : M ~~> N) & isMonadM_ret_bind M N e.
 
 Lemma naturality_monadM : naturality M N e.
 Proof.
 move=> A B h; apply funext => m /=.
-by rewrite !compE !fmapE monadMbind (compA (e B)) monadMret.
+by rewrite !up_compE !fmapE monadMbind (up_compA (e B)) monadMret.
 Qed.
 
 HB.instance Definition _ := isNatural.Build M N e naturality_monadM.
@@ -123,7 +123,7 @@ Lemma MS_mapE (A B : UU0) (f : A -> B) (m : MS A) :
   ([the functor of MS] # f) m = (M # (fun x => (f x.1, x.2))) \o m.
 Proof.
 apply funext=> s.
-rewrite {1}/actm /= /bindS compE/= fmapE.
+rewrite {1}/actm /= /bindS up_compE/= fmapE.
 congr bind.
 by apply: funext; case.
 Qed.
@@ -134,7 +134,7 @@ Definition liftS (A : UU0) (m : M A) : MS A :=
 Let retliftS : MonadMLaws.ret liftS.
 Proof.
 move=> A; rewrite /liftS; apply: funext => a /=; apply: funext => s /=.
-by rewrite compE bindretf.
+by rewrite up_compE bindretf.
 Qed.
 
 Let bindliftS : MonadMLaws.bind liftS.
@@ -198,7 +198,7 @@ apply: funext => s.
 rewrite /Get/=.
 rewrite !bindE !MS_mapE /= /bindS /= /retS/=.
 rewrite !bind_fmap !bindretf/=.
-rewrite !compE !bindE !MS_mapE /= /bindS /= /retS/=.
+rewrite !up_compE !bindE !MS_mapE /= /bindS /= /retS/=.
 by rewrite bind_fmap bindretf.
 Qed.
 
@@ -250,7 +250,7 @@ Definition liftX X (m : M X) : MX X := m >>= (@ret [the monad of MX] _).
 
 Let retliftX : MonadMLaws.ret liftX.
 Proof.
-by move=> A; apply: funext => a; rewrite /liftX compE/= bindretf.
+by move=> A; apply: funext => a; rewrite /liftX up_compE/= bindretf.
 Qed.
 
 Let bindliftX : MonadMLaws.bind liftX.
@@ -261,7 +261,7 @@ rewrite /= /join_of_bind /bindX /= !bindA.
 rewrite 2!joinE !bindA.
 bind_ext => a.
 rewrite 3!bindretf.
-rewrite /liftX compE/=.
+rewrite /liftX up_compE/=.
 bind_ext => b.
 by rewrite bindretf.
 Qed.
@@ -362,7 +362,11 @@ HB.instance Definition _ :=
 
 Lemma MEnv_mapE (A B : UU0) (f : A -> B) (m : MEnv A) :
   (MEnv # f) m = (M # f) \o m.
-Proof. by apply: funext => r; rewrite compE/= fmapE. Qed.
+Proof.
+apply: funext => r.
+rewrite up_compE.
+by rewrite [in RHS]fmapE.
+Qed.
 
 Definition liftEnv A (m : M A) : MEnv A := fun r => m.
 
@@ -432,7 +436,7 @@ Definition liftO A (m : M A) : MO A := m >>= (fun x => Ret (x, [::])).
 Let retliftO : MonadMLaws.ret liftO.
 Proof.
 move=> a; rewrite /liftO /= /retO; apply: funext => o /=.
-by rewrite compE bindretf.
+by rewrite up_compE bindretf.
 Qed.
 
 Let bindliftO : MonadMLaws.bind liftO.
@@ -486,7 +490,7 @@ Definition liftC A (x : M A) : MC A := fun k => x >>= k.
 Let retliftC : MonadMLaws.ret liftC.
 Proof.
 move => A; rewrite /liftC; apply: funext => a /=.
-by apply: funext => s; rewrite compE bindretf.
+by apply: funext => s; rewrite up_compE bindretf.
 Qed.
 
 Let bindliftC : MonadMLaws.bind liftC.
@@ -536,112 +540,73 @@ HB.instance Definition _ := @isMonadContinuation.Build
 
 End contMonad_of_contT.
 
-Section continuation_monad_transformer_examples.
+Section continuation_monad_transformer_example.
 
-Fixpoint for_loop (M : monad) (it min : nat) (body : nat -> contT unit M unit) : M unit :=
+(* NB: on the model of forloopM, for the model of forloopStateMonad *)
+Fixpoint forloop_contT
+    (M : monad) (it min : nat) (body : nat -> contT unit M unit) : M unit :=
   if it <= min then Ret tt
   else if it is it'.+1 then
-      (body it') (fun _ => for_loop it' min body)
+      (body it') (fun=> forloop_contT it' min body)
       else Ret tt.
 
-Section for_loop_lemmas.
+Section forloop_contT_lemmas.
 Variable M : monad.
-Implicit Types body : nat  -> contT unit M unit.
+Implicit Types body : nat -> contT unit M unit.
 
-Lemma loop0 i body : for_loop i i body = Ret tt.
-Proof.
-by case i => //= n; rewrite ltnS leqnn.
-Qed.
+Lemma forloop_contT0 i body : forloop_contT i i body = Ret tt.
+Proof. by case i => //= n; rewrite ltnS leqnn. Qed.
 
-Lemma loop1 i j body : for_loop (i.+1 + j) i body =
-  (body (i + j)) (fun _ => for_loop (i + j) i body).
-Proof.
-rewrite /=.
-by case : ifPn ; rewrite ltnNge leq_addr.
-Qed.
+Lemma forloop_contT1 i j body : forloop_contT (i.+1 + j) i body =
+  (body (i + j)) (fun _ => forloop_contT (i + j) i body).
+Proof. by rewrite /=; case : ifPn ; rewrite ltnNge leq_addr. Qed.
 
-Lemma loop2 i j body :
-  body (i + j) = abortT tt -> for_loop (i + j).+1 i body = Ret tt.
-Proof.
-move=> Hbody /=.
-case : ifPn => Hcond.
-- reflexivity.
-- by rewrite Hbody /= /abortT.
-Qed.
+End forloop_contT_lemmas.
 
-End for_loop_lemmas.
-(* TODO : instantiate with RunStateMonad *)
-
-Definition foreach (M : monad) (items : list nat) (body : nat -> contT unit M unit) : M unit :=
-  foldr
-    (fun x next => (body x) (fun _ => next))
-    (Ret tt)
-    items.
-
-(* Lemma loop3 : forall i j body, *)
-(*      foreach (i + j).+1 i body = Ret tt -> body (i + j) = @abort_tt m unit. *)
-(* Proof. *)
-(* move => i j body /=. *)
-(* case : ifPn => //; rewrite ltnNge; rewrite leq_addr. *)
-(* by []. *)
-(* move => _ /= Hfor. *)
-(* have Hcont2 : forall cont, body (i + j) = @abort_tt m unit -> body (i + j) cont = Ret tt. *)
-(*   (* split. *) *)
-(*   rewrite /= /abort_tt /abort. *)
-(*   by rewrite funeqE. *)
-(* have Hcont1 : (forall cont, body (i + j) cont = Ret tt) -> body (i + j) = @abort_tt m unit.   *)
-(*   move => Hcont. *)
-(*   rewrite /= /abort_tt /abort. *)
-(*   rewrite funeqE => k. *)
-(*   exact: Hcont. *)
-(* apply Hcont1. *)
-(* move => cont. *)
-(* rewrite Hcont2 //. *)
-
-(* set bl := (fun _ : unit => foreach (i + j) i body). *)
-(* (* Check (fun _ : unit => foreach (i + j) i body). *) *)
-(* generalize (Hcont1 bl). *)
-
-(* move => bl. *)
-(* Qed *)
-
-Section sum.
+Section forloop_contT_example.
 Variables M : stateMonad nat.
 
-Let sum n : M unit := for_loop n O
-  (fun i : nat => liftC (get >>= (fun z => put (z + i)))).
+Definition sum_contT n : M unit := forloop_contT n O
+  (fun i => liftC (get >>= (fun z => put (z + i)))).
 
-Lemma sum_test n :
-  sum n = get >>= (fun m => put (m + sumn (iota 0 n))).
+Lemma sum_contTE n :
+  sum_contT n = get >>= (fun m => put (m + sumn (iota 0 n))).
 Proof.
 elim: n => [|n ih].
-  rewrite /sum.
-  rewrite loop0.
+  rewrite /sum_contT.
+  rewrite forloop_contT0.
   rewrite (_ : sumn (iota 0 0) = 0) //.
   rewrite -[LHS]bindskipf.
-  rewrite -getputskip.
+  rewrite -getput.
   rewrite bindA.
   bind_ext => a.
   rewrite addn0.
   rewrite -[RHS]bindmret.
   bind_ext.
   by case.
-rewrite /sum -add1n loop1 /liftC bindA; bind_ext => m.
-rewrite -/(sum n) {}ih -bindA.
+rewrite /sum_contT -add1n forloop_contT1 /liftC bindA; bind_ext => m.
+rewrite -/(sum_contT n) {}ih -bindA.
 rewrite putget bindA bindretf putput.
 congr put.
 by rewrite add0n (addnC 1) iotaD /= sumn_cat /= add0n addn0 /= addnAC addnA.
 Qed.
 
-Example sum_from_0_to_10 : M unit :=
-  foreach (iota 100 0) (fun i => if i > 90 then
+Definition foreach_contT (M : monad) (items : list nat)
+    (body : nat -> contT unit M unit) : M unit :=
+  foldr
+    (fun x next => (body x) (fun _ => next))
+    (Ret tt)
+    items.
+
+Example sum_foreach_contT : M unit :=
+  foreach_contT (iota 0 10) (fun i => if i > 90 then
                             abortT tt
                           else
                             liftC (get >>= (fun z => put (z + i)))).
 
-End sum.
+End forloop_contT_example.
 
-End continuation_monad_transformer_examples.
+End continuation_monad_transformer_example.
 
 (* laws about lifted fail *)
 
@@ -685,8 +650,8 @@ Definition psi' (n : E ~~> M) : E \o M ~~> M := fun X => Join \o n (M X).
 Lemma natural_psi' (n : E ~> M) : naturality [the functor of E \o M] M (psi' n).
 Proof.
 move=> A B h; rewrite /psi'.
-rewrite -/(Join \o n (M A)) [LHS]compA natural.
-by rewrite -compA (natural n).
+rewrite -/(Join \o n (M A)) [LHS]up_compA natural.
+by rewrite -up_compA (natural n).
 Qed.
 
 HB.instance Definition _ (n : E ~> M) := isNatural.Build
@@ -696,23 +661,23 @@ Lemma algebraic_psi' (n : E ~> M) : algebraicity (psi' n).
 Proof.
 move=> A B g t.
 rewrite bindE.
-rewrite -(compE (M # g)).
+rewrite -(up_compE (M # g)).
 rewrite {1}/psi'.
-rewrite [in LHS](compA (M # g) Join).
+rewrite [in LHS](up_compA (M # g) Join).
 rewrite /=.
-rewrite -[in X in _ = Join X]compE.
+rewrite -[in X in _ = Join X]up_compE.
 rewrite -[in RHS](natural n).
 transitivity (Join ((M # (Join \o (M # g))) (n (M A) t))); last first.
-  rewrite -(compE _ (n (M A)) t).
+  rewrite -(up_compE _ (n (M A)) t).
   congr (Join ((M # _ \o _ ) t)).
   apply: funext => ma.
   by rewrite bindE.
-rewrite -[in X in Join X = _]compE.
-rewrite compE natural.
+rewrite -[in X in Join X = _]up_compE.
+rewrite up_compE natural.
 rewrite functor_o.
 rewrite -[in RHS]FCompE.
-rewrite -[RHS]compE.
-rewrite [in RHS]compA.
+rewrite -[RHS]up_compE.
+rewrite [in RHS]up_compA.
 by rewrite joinA.
 Qed.
 
@@ -733,10 +698,10 @@ Definition phi' (op : E.-operation M) : E ~~> M := fun X => op X \o (E # Ret).
 Lemma natural_phi' (op : E.-operation M) : naturality E M (phi' op).
 Proof.
 move=> A B h; rewrite /phi'.
-rewrite compA.
+rewrite up_compA.
 rewrite (natural op).
-rewrite -compA.
-rewrite -[in RHS]compA.
+rewrite -up_compA.
+rewrite -[in RHS]up_compA.
 congr (_ \o _).
 rewrite /=.
 rewrite -2!(@functor_o E).
@@ -760,9 +725,9 @@ Lemma psiK (op : E ~> M) : phi (psi op) = op.
 Proof.
 apply/nattrans_ext => A.
 rewrite phiE /= psiE; apply: funext => m /=.
-rewrite !compE.
-rewrite -(compE (op _)) -(natural op) -(compE Join).
-by rewrite compA joinMret.
+rewrite !up_compE.
+rewrite -(up_compE (op _)) -(natural op) -(up_compE Join).
+by rewrite up_compA joinMret.
 Qed.
 
 Lemma phiK (op : E.-aoperation M) : psi (phi op) = op.
@@ -770,16 +735,16 @@ Proof.
 apply/aoperation_ext => A.
 rewrite /=.
 rewrite psiE phiE; apply funext => m /=.
-rewrite !compE.
-rewrite -(compE (op _)) joinE.
+rewrite !up_compE.
+rewrite -(up_compE (op _)) joinE.
 rewrite (algebraic op).
-rewrite -(compE (E # _)) -functor_o.
-rewrite -(compE (op _)).
+rewrite -(up_compE (E # _)) -functor_o.
+rewrite -(up_compE (op _)).
 set x := _^~ id.
-rewrite (_ : x = Join); last first.
+rewrite (_ : x = Join).
   apply: funext => mma.
   by rewrite /x bindE functor_id (*TODO: lemma*).
-by rewrite joinretM functor_id compfid.
+by rewrite joinretM functor_id up_compfid.
 Qed.
 
 End bijection.
@@ -804,21 +769,21 @@ rewrite [in RHS]/=.
 rewrite psiE.
 rewrite vcompE.
 rewrite phiE.
-rewrite !compE.
+rewrite !up_compE.
 rewrite (_ : (E # Ret) ((E # e X) Y) =
-             (E # (M # e X)) ((E # Ret) Y)); last first.
-  rewrite -[in LHS]compE -functor_o.
-  rewrite -[in RHS]compE -functor_o.
+             (E # (M # e X)) ((E # Ret) Y)).
+  rewrite -[in LHS]up_compE -functor_o.
+  rewrite -[in RHS]up_compE -functor_o.
   by rewrite (natural ret) FIdE.
 set x := (Z in Join (e (N X) Z)).
 rewrite (_ : x =
-             (M # e X) (op (M X) ((E # Ret) Y))); last first.
-  rewrite -(compE (M # e X)).
+             (M # e X) (op (M X) ((E # Ret) Y))).
+  rewrite -(up_compE (M # e X)).
   by rewrite (natural op).
 transitivity (e X (Join (op (M X) ((E # Ret) Y)))); last first.
   rewrite joinE.
   rewrite monadMbind.
-  rewrite bindE -(compE _ (M # e X)).
+  rewrite bindE -(up_compE _ (M # e X)).
   by rewrite -natural.
 by rewrite -[in LHS](phiK op).
 Qed.
@@ -834,7 +799,7 @@ HB.mixin Record isFunctorial (t : monad -> monad) := {
 HB.structure Definition Functorial := {t of isFunctorial t}.
 Arguments hmap _ {M N} _.
 
-HB.mixin Record isFMT (t : monad -> monad) of MonadT t & Functorial t := {
+HB.mixin Record isFMT (t : monad -> monad) & MonadT t & Functorial t := {
   fmt_ret : forall M N (e : monadM M N),
     MonadMLaws.ret (hmap [the functorial of t] e) ;
   fmt_bind : forall M N (e : monadM M N),
@@ -889,7 +854,7 @@ Let monadMret_hmapX (F G : monad) (e : monadM F G) :
   MonadMLaws.ret (hmapX' e).
 Proof.
 move=> A; apply: funext => /= a.
-by rewrite /hmapX' /retX !compE/= -(compE (e _)) monadMret.
+by rewrite /hmapX' /retX !up_compE/= -(up_compE (e _)) monadMret.
 Qed.
 
 Let monadMbind_hmapX (F G : monad) (e : monadM F G) :
@@ -900,7 +865,7 @@ rewrite !bindE /= !MX_mapE /bindX /= !bind_fmap.
 rewrite !monadMbind /=.
 congr (bind (e (X + A)%type m) _).
 apply funext => -[x/=|//].
-by rewrite !compE/= -(compE (e _)) monadMret.
+by rewrite !up_compE/= -(up_compE (e _)) monadMret.
 Qed.
 
 Let hmapX_lift :
@@ -914,12 +879,12 @@ rewrite /liftX /=.
 rewrite /retX /=.
 apply: funext => ma /=.
 rewrite (_ : (fun x : A => Ret (inr x)) = Ret \o inr) //.
-rewrite compE -bind_fmap.
+rewrite up_compE -bind_fmap.
 rewrite bindmret.
 rewrite (_ : (fun x : A => Ret (inr x)) = Ret \o inr) //.
-rewrite compE -bind_fmap.
+rewrite up_compE -bind_fmap.
 rewrite bindmret.
-rewrite -(compE (N # inr)).
+rewrite -(up_compE (N # inr)).
 by rewrite (natural t).
 Qed.
 
@@ -942,9 +907,9 @@ rewrite /hmapS /=.
 have H : forall G, [the monad of stateT S G] # h = [the functor of MS S G] # h by [].
 rewrite !H {H}.
 apply: funext => m /=.
-rewrite !compE !MS_mapE.
+rewrite !up_compE !MS_mapE.
 apply: funext => s /=.
-by rewrite [in LHS]compE -(compE  _ (tau (A * S)%type)) natural.
+by rewrite [in LHS]up_compE -(up_compE  _ (tau (A * S)%type)) natural.
 Qed.
 
 HB.instance Definition _ (F G : monad) (tau : F ~> G) := isNatural.Build
@@ -967,7 +932,7 @@ Let monadMret_hmapS (F G : monad) (e : monadM F G) :
 Proof.
 move=> A; apply funext => /= a.
 rewrite /hmapS /= /retS /=; apply: funext => s.
-by rewrite compE [in LHS]curryE monadMret.
+by rewrite up_compE [in LHS]curryE monadMret.
 Qed.
 
 Let monadMbind_hmapS (F G : monad) (e : monadM F G) :
@@ -989,32 +954,34 @@ rewrite /hmapS /=.
 rewrite /liftS /=.
 apply: funext => ma /=.
 apply: funext => s /=.
-rewrite !compE ![in LHS]bindE ![in LHS]fmapE ![in LHS]bindE.
+rewrite !up_compE ![in LHS]bindE ![in LHS]fmapE ![in LHS]bindE.
 rewrite 2!(_ : (fun x : A => Ret (x, s)) = Ret \o (fun x => (x, s))) //.
 rewrite functor_o.
-rewrite -(compE Join (_ \o _)).
-rewrite (compA Join (M # _)).
+rewrite -(up_compE Join (_ \o _)).
+rewrite (up_compA Join (M # _)).
 rewrite joinMret.
-rewrite compidf.
+rewrite up_compidf.
 rewrite functor_o.
-rewrite compA.
+rewrite -?(up_compE Join).
+rewrite up_compA.
 rewrite joinMret.
-rewrite compidf.
-rewrite -(compE _ (t A)).
-rewrite -(compE (t _)).
+rewrite up_compidf.
+rewrite -(up_compE _ (t A)).
+rewrite -(up_compE (t _)).
 rewrite -natural.
 rewrite /=.
-rewrite !compE ![in RHS]bindE ![in RHS]fmapE ![in RHS]bindE.
+rewrite !up_compE ![in RHS]bindE ![in RHS]fmapE ![in RHS]bindE.
 rewrite functor_o.
-rewrite -(compE Join (_ \o _)).
-rewrite (compA Join (N # _)).
+rewrite -(up_compE Join (_ \o _)).
+rewrite (up_compA Join (N # _)).
 rewrite joinMret.
-rewrite compidf.
+rewrite up_compidf.
 rewrite functor_o.
-rewrite compA.
+rewrite -?(up_compE Join).
+rewrite up_compA.
 rewrite joinMret.
-rewrite compidf.
-by rewrite -(compE _ (t A)).
+rewrite up_compidf.
+by rewrite -(up_compE _ (t A)).
 Qed.
 
 HB.instance Definition _ := isFMT.Build (stateT S)
@@ -1037,9 +1004,9 @@ rewrite /=.
 have H : forall G, [the monad of envT E G] # h = [the functor of MEnv E G] # h by [].
 rewrite !H {H}.
 apply: funext => m /=.
-rewrite !compE !MEnv_mapE.
+rewrite !up_compE !MEnv_mapE.
 apply: funext => s /=.
-rewrite !compE -(compE  _ (tau A)).
+rewrite !up_compE -(up_compE  _ (tau A)).
 by rewrite natural.
 Qed.
 
@@ -1061,7 +1028,7 @@ Let monadMret_hmapEnv (F G : monad) (e : monadM F G) :
 Proof.
 move=> A; apply: funext => /= a.
 rewrite /hmapEnv /= /retEnv /=; apply: funext => s.
-by rewrite -[LHS](compE _ Ret) monadMret.
+by rewrite -[LHS](up_compE _ Ret) monadMret.
 Qed.
 
 Let monadMbind_hmapEnv (F G : monad) (e : monadM F G) :
@@ -1101,8 +1068,8 @@ rewrite /hmapO.
 rewrite /=.
 have H : forall G, [the monad of outputT R G] # h = [the functor of MO R G] # h by [].
 rewrite !H {H}.
-apply funext => m /=; rewrite !compE !MO_mapE.
-rewrite -[in LHS](compE  _ (tau _)).
+apply funext => m /=; rewrite !up_compE !MO_mapE.
+rewrite -[in LHS](up_compE  _ (tau _)).
 by rewrite natural.
 Qed.
 
@@ -1123,7 +1090,7 @@ Let monadMret_hmapO (F G : monad) (e : monadM F G) :
   MonadMLaws.ret (hmapO e).
 Proof.
 move=> A; apply: funext => /= a; rewrite /hmapO /= /retO /=.
-by rewrite -[LHS](compE _ Ret) monadMret.
+by rewrite -[LHS](up_compE _ Ret) monadMret.
 Qed.
 
 Let monadMbind_hmapO (F G : monad) (e : monadM F G) :
@@ -1135,9 +1102,9 @@ rewrite 2!bindE /= !MO_mapE /bindO /= 2!bind_fmap.
 rewrite !monadMbind.
 bind_ext => -[x w].
 rewrite /retO /=.
-rewrite !compE monadMbind.
+rewrite !up_compE monadMbind.
 bind_ext => /= -[h t] /=.
-rewrite -[LHS](compE _ Ret (h, _)).
+rewrite -[LHS](up_compE _ Ret (h, _)).
 by rewrite monadMret.
 Qed.
 
@@ -1149,8 +1116,8 @@ Proof.
 move=> h M N t; apply/nattrans_ext => A /=; rewrite !vcompE/=.
 rewrite /hmapO /= /liftO /=.
 apply: funext => ma /=.
-rewrite !compE -!fmapE.
-rewrite -(compE _ (t A)).
+rewrite !up_compE -!fmapE.
+rewrite -(up_compE _ (t A)).
 by rewrite natural.
 Qed.
 

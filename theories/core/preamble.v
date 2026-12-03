@@ -1,38 +1,77 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From Coq Require List.
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From Stdlib Require List.
+From mathcomp Require Import boot.
 From mathcomp Require boolp.
-Require ProofIrrelevance.
+From Stdlib Require ProofIrrelevance.
+
+Set Implicit Arguments.
+Unset Strict Implicit.
+Unset Printing Implicit Defensive.
+
+(**md**************************************************************************)
+(* # Shared notations and easy definitions/lemmas of general interest         *)
+(*                                                                            *)
+(* ```                                                                        *)
+(*     up_idfun, up_comp == universe-polymorphic equivalents of               *)
+(*                          ssrfun.idfun and ssrfun.comp                      *)
+(*                foldr1 == right-recursive application of a binary operation *)
+(*                          on a list                                         *)
+(*       curry3/uncurry3 == currying for triples                              *)
+(*        comparePc/eqPc == computable version of equality axioms             *)
+(*  coerce T1 (v : f T1) == some (f T2) if T1 = T2 and None o.w.              *)
+(* ```                                                                        *)
+(*                                                                            *)
+(******************************************************************************)
+
+Section shorthands_for_classical_axioms.
 
 Definition proof_irr := boolp.Prop_irrelevance.
 
 Definition eq_rect_eq :=
   @ProofIrrelevance.ProofIrrelevanceTheory.Eq_rect_eq.eq_rect_eq.
 
+Definition funext {T U : Type} [f g : T -> U] := @boolp.funext T U f g.
+
 Definition funext_dep := boolp.functional_extensionality_dep.
+
+End shorthands_for_classical_axioms.
 
 Arguments ssrfun.comp {A B C} : simpl never.
 
-(**md**************************************************************************)
-(* # Shared notations and easy definitions/lemmas of general interest         *)
-(*                                                                            *)
-(* ```                                                                        *)
-(*                foldr1                                                      *)
-(*         curry/uncurry == currying for pairs                                *)
-(*       curry3/uncurry3 == currying for triples                              *)
-(*        comparePc/eqPc == computable version of equality axioms             *)
-(*  coerce T1 (v : f T1) == Some (f T2) if T1 = T2 and None o.w.              *)
-(* ```                                                                        *)
-(*                                                                            *)
-(******************************************************************************)
+Declare Scope ssrfun_scope.
+Delimit Scope ssrfun_scope with ssrfun.
 
-Set Implicit Arguments.
-Unset Strict Implicit.
-Unset Printing Implicit Defensive.
+Notation "f1 \o f2" := (ssrfun.comp f1 f2) : ssrfun_scope.
 
-Lemma compE A B C (g : B -> C) (f : A -> B) a : (g \o f) a = g (f a).
+(* We use a universe-polymorphic version of idfun and comp
+   (in place of ssrfun.idfun and ssrfun.comp)
+   so that we can avoid universe inconsistencies. *)
+Polymorphic Definition up_idfun (T : Type) (x : T) := x.
+Arguments up_idfun {T} x /.
+
+Polymorphic Definition up_comp (A B C : Type) (f : B -> A) (g : C -> B) :=
+  fun x => f (g x).
+Arguments up_comp {A B C} : simpl never.
+Notation "f1 \o f2" := (up_comp f1 f2) : function_scope.
+
+Section comp_lemmas.
+
+Polymorphic Lemma up_compE A B C (g : B -> C) (f : A -> B) a : (g \o f) a = g (f a).
 Proof. by []. Qed.
+
+(* This up_compA is equivalent of ssrfun.compA for up_comp.
+   There are more lemmas for ssrfun.comp, such as bij_comp, inj_comp, etc.
+   Their counterparts should be added once in need. *)
+Polymorphic Lemma up_compA {A B C D} (f : C -> D) (g : B -> C) (h : A -> B) :
+  f \o (g \o h) = (f \o g) \o h.
+Proof. by []. Qed.
+
+Polymorphic Lemma up_compfid A B (f : A -> B) : f \o id = f. Proof. by []. Qed.
+
+Polymorphic Lemma up_compidf A B (f : A -> B) : id \o f = f. Proof. by []. Qed.
+
+End comp_lemmas.
 
 (* notations common to hierarchy.v and category.v *)
 
@@ -87,7 +126,7 @@ Variable (g : seq T -> R).
 Hypothesis H1 : g nil = r.
 Hypothesis H2 : forall h t, g (h :: t) = f h (g t).
 Lemma foldr_universal : g = foldr f r.
-Proof. by apply boolp.funext; elim => // h t ih /=; rewrite H2 ih. Qed.
+Proof. by apply funext; elim => // h t ih /=; rewrite H2 ih. Qed.
 Lemma foldr_universal_ext x : g x = foldr f r x.
 Proof. by rewrite -(foldr_universal). Qed.
 End universal.
@@ -97,7 +136,7 @@ Variables (U : Type) (h : U -> R) (w : U) (g : T -> U -> U).
 Hypothesis H1 : h w = r.
 Hypothesis H2 : forall x y, h (g x y) = f x (h y).
 Lemma foldr_fusion : h \o foldr g w = foldr f r.
-Proof. by apply boolp.funext; elim => // a b /= <-; rewrite compE H2. Qed.
+Proof. by apply funext; elim => // a b /= <-; rewrite up_compE H2. Qed.
 Lemma foldr_fusion_ext x : (h \o foldr g w) x = foldr f r x.
 Proof. by rewrite -foldr_fusion. Qed.
 End fusion_law.
@@ -106,7 +145,7 @@ End fold.
 
 Lemma foldl_revE (T R : Type) (f : R -> T -> R) (z : R) :
   foldl f z \o rev = foldr (fun x : T => f^~ x) z.
-Proof. by apply boolp.funext => s; rewrite -foldl_rev. Qed.
+Proof. by apply funext => s; rewrite -foldl_rev. Qed.
 
 Section curry.
 Variables A B C : Type.
@@ -119,13 +158,13 @@ Lemma curryE D a b (g : A * B -> C) (h : _ -> D) :
 Proof. by []. Qed.
 
 Lemma curryK : cancel (@curry A B C) uncurry.
-Proof. by move=> f; apply boolp.funext => -[]. Qed.
+Proof. by move=> f; apply funext => -[]. Qed.
 
 Lemma uncurryK f : cancel (@uncurry A B C) curry.
 Proof. by []. Qed.
 
 Lemma eq_uncurry f g : f =1 g -> uncurry f = uncurry g.
-Proof. by move=> fg; apply/boolp.funext => -[a b]/=; rewrite fg. Qed.
+Proof. by move=> fg; apply/funext => -[a b]/=; rewrite fg. Qed.
 
 End curry.
 
@@ -147,14 +186,6 @@ Lemma uaddnE n m : uaddn (n, m) = n + m. Proof. by rewrite /uaddn uncurryE. Qed.
 Definition const A B (b : B) := fun _ : A => b.
 
 Definition wrap {A} (a : A) := [:: a].
-
-Lemma compA {A B C D} (f : C -> D) (g : B -> C) (h : A -> B) :
-  f \o (g \o h) = (f \o g) \o h.
-Proof. by []. Qed.
-
-Lemma compfid A B (f : A -> B) : f \o id = f. Proof. by []. Qed.
-
-Lemma compidf A B (f : A -> B) : id \o f = f. Proof. by []. Qed.
 
 Lemma if_pair A B b (x : A) y (u : A) (v : B) :
   (if b then (x, y) else (u, v)) = (if b then x else u, if b then y else v).

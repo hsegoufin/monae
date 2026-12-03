@@ -1,9 +1,9 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
 Ltac typeof X := type of X.
 
-Require Import ssrmatching JMeq.
-From mathcomp Require Import all_ssreflect.
+From Stdlib Require Import ssrmatching JMeq.
+From mathcomp Require Import boot.
 Require Import ipreamble.
 From HB Require Import structures.
 
@@ -126,7 +126,7 @@ Notation "f ~~> g" := (forall A : UU0, f A -> g A)
   M (A * (size s).-1.-tuple A)%type *)
 Module FunctorLaws.
 Section def.
-Variable (F : UU0 -> UU0) (f : forall A B : UU0, (A -> B) -> F A -> F B).
+Context (F : UU0 -> UU0) (f : forall A B : UU0, (A -> B) -> F A -> F B).
 Definition id := forall A : UU0, f id = id :> (F A -> F A).
 Definition comp := forall (A B C : UU0) (g : B -> C) (h : A -> B),
   f (g \o h) = f g \o f h.
@@ -174,7 +174,7 @@ End functorid.
 Lemma FIdE (A B : UU0) (f : A -> B) : idfun # f = f. Proof. by []. Qed.
 
 Section functor_composition.
-Variables F G : functor.
+Context (F G : functor).
 
 Let comp_actm (A B : UU0) (h : A -> B) : (F \o G) A -> (F \o G) B :=
   F # (G # h).
@@ -185,7 +185,7 @@ Proof. by rewrite /FunctorLaws.id => A; rewrite /comp_actm 2!functor_id. Qed.
 Let comp_comp : FunctorLaws.comp comp_actm.
 Proof.
 rewrite /FunctorLaws.comp => A B C g' h; rewrite /comp_actm.
-by apply funext => m; rewrite [in RHS]compE 2!functor_o.
+by apply funext => m; rewrite [in RHS]up_compE 2!functor_o.
 Qed.
 
 HB.instance Definition _ := isFunctor.Build (F \o G) comp_id comp_comp.
@@ -199,7 +199,7 @@ Proof. by []. Qed.
 (* monadic counterpart of function composition:
    composes a pure function after a monadic function *)
 Section fcomp.
-Variable M : functor.
+Context (M : functor).
 
 Definition fcomp (A B C : UU0) (f : A -> B) (g : C -> M A) :=
   locked ((M # f) \o g).
@@ -216,7 +216,7 @@ Proof. by rewrite fcomp_def. Qed.
 
 Lemma fcomp_comp (A B C D : UU0) (f : A -> B) (g : C -> A) (m : D -> M C) :
   (f \o g) (o) m = f (o) (g (o) m).
-Proof. by rewrite 3!fcomp_def functor_o compA. Qed.
+Proof. by rewrite 3!fcomp_def functor_o up_compA. Qed.
 
 End fcomp.
 Notation "f (o) g" := (fcomp f g) : mprog.
@@ -235,7 +235,7 @@ Arguments natural {F G} s.
 Notation "f ~> g" := (nattrans f g) : monae_scope.
 
 Section natrans_lemmas.
-Variables (F G : functor) (phi : F ~> G).
+Context (F G : functor) (phi : F ~> G).
 Lemma nattrans_ext (f g : F ~> G) : f = g <-> forall a, (f a = g a :> (_ -> _)).
 Proof.
 split => [ -> // |]; move: f g => [f Hf] [g Hg] /= fg.
@@ -283,8 +283,7 @@ Qed.*)
 
 Module JoinLaws.
 Section join_laws.
-Context {F : functor}.
-Variables (ret : idfun ~~> F) (join : F \o F ~~> F).
+Context {F : functor} (ret : idfun ~~> F) (join : F \o F ~~> F).
 Arguments ret {_}.
 Arguments join {A}.
 
@@ -300,8 +299,7 @@ End JoinLaws.
 
 Module BindLaws.
 Section bindlaws.
-Variable F : UU0 -> UU0.
-Variable b : forall (A B : UU0), F A -> (A -> F B) -> F B.
+Context (F : UU0 -> UU0) (b : forall (A B : UU0), F A -> (A -> F B) -> F B).
 Local Notation "m >>= f" := (b m f).
 
 Definition associative := forall A B C (m : F A) (f : A -> F B) (g : B -> F C),
@@ -336,7 +334,7 @@ Definition right_id (r : forall A, F A) (op : forall B, F B -> F B -> F B) :=
 End bindlaws.
 End BindLaws.
 
-HB.mixin Record Functor_isMonad (F : UU0 -> UU0) of Functor F := {
+HB.mixin Record Functor_isMonad (F : UU0 -> UU0) & Functor F := {
   ret : idfun ~> F ;
   join : F \o F ~> F ;
   bind : forall (A B : UU0), F A -> (A -> F B) -> F B ;
@@ -364,7 +362,7 @@ Arguments bindretf {s} [A B].
 Arguments bindmret {s} [A].
 Arguments bindA {s} [A B C].
 
-HB.factory Record isMonad (F : UU0 -> UU0) of Functor F := {
+HB.factory Record isMonad (F : UU0 -> UU0) & Functor F := {
   ret : idfun ~> F ;
   join : F \o F ~> F ;
   bind : forall (A B : UU0), F A -> (A -> F B) -> F B ;
@@ -374,7 +372,7 @@ HB.factory Record isMonad (F : UU0 -> UU0) of Functor F := {
   joinMret : JoinLaws.right_unit ret join ;
   joinA : JoinLaws.associativity join }.
 
-HB.builders Context M of isMonad M.
+HB.builders Context M & isMonad M.
 
 Local Notation "m >>= f" := (bind m f).
 Notation Ret := (ret _).
@@ -388,25 +386,25 @@ Qed.
 
 Lemma fmapE (A B : UU0) (f : A -> B) (m : M A) :
  (M # f) m = m >>= (ret B \o f).
-Proof. by rewrite bindE [in RHS]functor_o -[in RHS]compE compA joinMret. Qed.
+Proof. by rewrite bindE [in RHS]functor_o -[in RHS]up_compE up_compA joinMret. Qed.
 
 Lemma bindretf : BindLaws.left_neutral bind ret.
 Proof.
 move=> A B a f.
-rewrite bindE -(compE (join _)) -(compE _ (ret _)).
-by rewrite -compA (natural ret) compA joinretM compidf.
+rewrite bindE -(up_compE (join _)) -(up_compE _ (ret _)).
+by rewrite -up_compA (natural ret) up_compA joinretM up_compidf.
 Qed.
 
 Lemma bindmret : BindLaws.right_neutral bind ret.
-Proof. by move=> A m; rewrite bindE -(compE (join _)) joinMret. Qed.
+Proof. by move=> A m; rewrite bindE -(up_compE (join _)) joinMret. Qed.
 
 Lemma bindA : BindLaws.associative bind.
 Proof.
 move=> A B C m f g; rewrite !bindE_ext.
 rewrite [LHS](_ : _ = ((join _ \o (M # g \o join _) \o M # f) m)) //.
-rewrite (natural join) (compA (join C)) -joinA -(compE (join _)).
+rewrite (natural join) (up_compA (join C)) -joinA -(up_compE (join _)).
 transitivity ((join _ \o M # (join _ \o (M # g \o f))) m) => //.
-by rewrite -2!compA functor_o FCompE -[in LHS](@functor_o M).
+by rewrite -2!up_compA functor_o FCompE -[in LHS](@functor_o M).
 Qed.
 
 HB.instance Definition _ :=
@@ -420,12 +418,12 @@ Lemma eq_bind (M : monad) (A B : UU0) (m : M A) (f1 f2 : A -> M B) :
 Proof. by move=> f12; congr bind; apply funext. Qed.
 
 Section monad_lemmas.
-Variable M : monad.
+Context (M : monad).
 
 Lemma fmapE (A B : UU0) (f : A -> B) (m : M A) :
  (M # f) m = m >>= (ret B \o f).
 Proof.
-by rewrite bindE [in RHS]functor_o -[in RHS]compE compA joinMret.
+by rewrite bindE [in RHS]functor_o -[in RHS]up_compE up_compA joinMret.
 Qed.
 
 End monad_lemmas.
@@ -438,14 +436,14 @@ Definition bind_of_join (F : functor) (j : F \o F ~~> F)
     (A B : UU0) (m : F A) (f : A -> F B) : F B :=
   j B ((F # f) m).
 
-HB.factory Record isMonad_ret_join (F : UU0 -> UU0) of isFunctor F := {
+HB.factory Record isMonad_ret_join (F : UU0 -> UU0) & isFunctor F := {
   ret : idfun ~> F ;
   join : F \o F ~> F ;
   joinretM : JoinLaws.left_unit ret join ;
   joinMret : JoinLaws.right_unit ret join ;
   joinA : JoinLaws.associativity join }.
 
-HB.builders Context M of isMonad_ret_join M.
+HB.builders Context M & isMonad_ret_join M.
 
 Let F := [the functor of M].
 
@@ -466,7 +464,7 @@ HB.factory Record isMonad_ret_bind (F : UU0 -> UU0) := {
   bindmret : BindLaws.right_neutral bind ret ;
   bindA : BindLaws.associative bind }.
 
-HB.builders Context M of isMonad_ret_bind M.
+HB.builders Context M & isMonad_ret_bind M.
 
 Let actm (a b : UU0) (f : a -> b) m := bind m (@ret _ \o f).
 
@@ -481,7 +479,7 @@ Let actm_comp : FunctorLaws.comp actm.
 Proof.
 move=> a b c g h.
 rewrite /actm; apply: funext => m /=.
-rewrite compE bindA.
+rewrite up_compE bindA.
 congr bind.
 apply: funext => u /=.
 by rewrite bindretf.
@@ -495,7 +493,7 @@ Let ret_naturality : naturality idfun F ret.
 Proof.
 move=> a b h.
 rewrite FIdE /ihierarchy.actm /= /actm; apply: funext => m /=.
-by rewrite compE bindretf.
+by rewrite up_compE bindretf.
 Qed.
 
 HB.instance Definition _ :=
@@ -512,7 +510,7 @@ Proof.
 move=> a b h.
 rewrite /join' /=; apply: funext => mm /=.
 rewrite /ihierarchy.actm /= /isFunctor.actm /=.
-rewrite !compE actm_bind bindA /=.
+rewrite !up_compE actm_bind bindA /=.
 congr bind.
 apply: funext => m /=.
 by rewrite bindretf /=.
@@ -538,7 +536,7 @@ Qed.
 Let joinretM : JoinLaws.left_unit ret join.
 Proof.
 move=> a; apply: funext => m.
-by rewrite /join /= /join' /= compE bindretf.
+by rewrite /join /= /join' /= up_compE bindretf.
 Qed.
 
 Let joinMret : JoinLaws.right_unit ret join.
@@ -546,7 +544,7 @@ Proof.
 move=> a; apply: funext => m.
 rewrite /join /= /join'.
 rewrite /ihierarchy.actm /= /actm /=.
-rewrite compE bindA /=.
+rewrite up_compE bindA /=.
 rewrite [X in bind m X](_ : _ = fun x => ret x) ?bindmret //=; apply: funext => ?.
 by rewrite bindretf.
 Qed.
@@ -556,7 +554,7 @@ Proof.
 move => a; apply: funext => m.
 rewrite /join /= /join'.
 rewrite /ihierarchy.actm /= /actm.
-rewrite compE [in RHS]compE !bindA.
+rewrite up_compE [in RHS]up_compE !bindA.
 congr bind.
 apply: funext => u /=.
 by rewrite bindretf.
@@ -620,7 +618,7 @@ Tactic Notation "Open" ssrpatternarg(pat) :=
   With (idtac) Open pat.
 
 Section fmap_and_join.
-Variable M : monad.
+Context (M : monad).
 Local Open Scope mprog.
 
 Lemma bind_fmap (A B C : UU0) (f : A -> B) (m : M A) (g : B -> M C) :
@@ -631,7 +629,7 @@ Lemma fmap_bind (A B C : UU0) (f : A -> B) m (g : C -> M A) :
   fmap f (m >>= g) = m >>= (f (o) g).
 Proof.
 rewrite fcomp_def fmapE bindA; bind_ext => c.
-by rewrite compE -/(fmap _ _) fmapE.
+by rewrite up_compE -/(fmap _ _) fmapE.
 Qed.
 
 Lemma skip_fmap (A B : UU0) (f : A -> B) (mb : M B) ma :
@@ -653,7 +651,7 @@ Proof. by rewrite bindE. Qed.
 End fmap_and_join.
 
 Section kleisli.
-Variable M : monad.
+Context (M : monad).
 Implicit Types A B C D : UU0.
 
 Definition kleisli A B C (m : B -> M C) (n : A -> M B) : A -> M C :=
@@ -667,26 +665,26 @@ Proof. by []. Qed.
 
 Lemma kleisliE A B C (g : B -> M C) (f : A -> M B) (a : A) :
   (f >=> g) a = (f a) >>= g.
-Proof. by rewrite /kleisli !compE join_fmap. Qed.
+Proof. by rewrite /kleisli !up_compE join_fmap. Qed.
 
 Lemma bind_kleisli A B C m (f : A -> M B) (g : B -> M C) :
   m >>= (f >=> g) = (m >>= f) >>= g.
-Proof. by rewrite bindA; bind_ext => a; rewrite /kleisli !compE join_fmap. Qed.
+Proof. by rewrite bindA; bind_ext => a; rewrite /kleisli !up_compE join_fmap. Qed.
 
 Lemma ret_kleisli A B (k : A -> M B) : Ret >=> k = k.
-Proof. by rewrite /kleisli -compA (natural ret) FIdE compA joinretM. Qed.
+Proof. by rewrite /kleisli -up_compA (natural ret) FIdE up_compA joinretM. Qed.
 
 Local Open Scope mprog.
 Lemma fcomp_kleisli A B C D (f : A -> B) (g : C -> M A) (h : D -> M C) :
   f (o) (g <=< h) = (f (o) g) <=< h.
 Proof.
-rewrite /kleisli 2!fcomp_def 2!(compA (fmap f)) natural [in RHS]functor_o.
-by rewrite -compA.
+rewrite /kleisli 2!fcomp_def 2!(up_compA (fmap f)) natural [in RHS]functor_o.
+by rewrite -up_compA.
 Qed.
 
 Lemma kleisli_fcomp A B C (f : A -> M B) (g : B -> A) (h : C -> M B) :
   ((f \o g) <=< h) = f <=< (g (o) h).
-Proof. by rewrite /kleisli fcomp_def functor_o 2!compA. Qed.
+Proof. by rewrite /kleisli fcomp_def functor_o 2!up_compA. Qed.
 Local Close Scope mprog.
 
 Lemma kleisliA A B C D (f : A -> M B) (g : B -> M C) (h : C -> M D) :
@@ -700,7 +698,7 @@ End kleisli.
 Notation "m <=< n" := (kleisli m n) : monae_scope.
 Notation "m >=> n" := (kleisli n m) : monae_scope.
 
-HB.mixin Record isMonadFail (M : UU0 -> UU0) of Monad M := {
+HB.mixin Record isMonadFail (M : UU0 -> UU0) & Monad M := {
   fail : forall A : UU0, M A ;
     (* exceptions are left-zeros of sequential composition *)
   bindfailf : BindLaws.left_zero (@bind M) fail
@@ -713,7 +711,7 @@ Arguments bindfailf [_].
 Arguments fail {_} {_}.
 
 Section guard_assert.
-Variable M : failMonad.
+Context (M : failMonad).
 
 Definition guard (b : bool) : M unit := if b then skip else fail.
 
@@ -755,7 +753,7 @@ Definition bassert {A : UU0} (p : pred A) (m : M A) : M A := m >>= assert p.
 Lemma commutativity_of_assertions A q :
   Join \o (M # (bassert q)) = bassert q \o Join :> (_ -> M A).
 Proof.
-by apply funext => x; rewrite !compE join_fmap /bassert joinE bindA.
+by apply funext => x; rewrite !up_compE join_fmap /bassert joinE bindA.
 Qed.
 
 (* guards commute with anything *)
@@ -774,7 +772,7 @@ End guard_assert.
 Arguments assert {M} {A} : simpl never.
 Arguments guard {M} : simpl never.
 
-HB.mixin Record isMonadAlt (M : UU0 -> UU0) of Monad M := {
+HB.mixin Record isMonadAlt (M : UU0 -> UU0) & Monad M := {
   alt : forall T : UU0, M T -> M T -> M T ;
   altA : forall T : UU0, associative (@alt T) ;
   (* composition distributes leftwards over choice *)
@@ -788,7 +786,7 @@ HB.structure Definition MonadAlt := {M of isMonadAlt M & }.
 
 Notation "a [~] b" := (@alt _ _ a b). (* infix notation *)
 
-HB.mixin Record isMonadAltCI (M : UU0 -> UU0) of MonadAlt M := {
+HB.mixin Record isMonadAltCI (M : UU0 -> UU0) & MonadAlt M := {
   altmm : forall A : UU0, idempotent_op (@alt M A) ;
   altC : forall A : UU0, commutative (@alt M A) }.
 
@@ -799,7 +797,7 @@ Arguments altC {_} {_}.
 Arguments altmm {_} {_}.
 
 Section altci_lemmas.
-Variable (M : altCIMonad).
+Context (M : altCIMonad).
 
 Lemma altCA A : @left_commutative (M A) (M A) (fun x y => x [~] y).
 Proof. by move=> x y z; rewrite altA altC altA altC (altC x). Qed.
@@ -812,7 +810,7 @@ Proof. move=> x y z t; rewrite !altA; congr (_ [~] _); by rewrite altAC. Qed.
 
 End altci_lemmas.
 
-HB.mixin Record isMonadNondet (M : UU0 -> UU0) of MonadFail M & MonadAlt M := {
+HB.mixin Record isMonadNondet (M : UU0 -> UU0) & MonadFail M & MonadAlt M := {
   altfailm : @BindLaws.left_id M (@fail M) (@alt M) ;
   altmfail : @BindLaws.right_id M (@fail M) (@alt M) }.
 
@@ -823,7 +821,7 @@ HB.structure Definition MonadNondet := {M of isMonadNondet M & }.
 HB.structure Definition MonadCINondet := {M of MonadAltCI M & MonadNondet M}.
 
 Section nondet_big.
-Variables (M : nondetMonad) (A : UU0).
+Context (M : nondetMonad) (A : UU0).
 HB.instance Definition _ :=
   Monoid.isLaw.Build _ _ _ (@altA M A) (@altfailm _ _) (@altmfail _ _).
 
@@ -835,14 +833,14 @@ Qed.
 
 End nondet_big.
 
-HB.mixin Record isMonadFailR0 (M : UU0 -> UU0) of MonadFail M :=
+HB.mixin Record isMonadFailR0 (M : UU0 -> UU0) & MonadFail M :=
  { bindmfail : BindLaws.right_zero (@bind [the monad of M]) (@fail _) }.
 
 #[short(type=failR0Monad)]
 HB.structure Definition MonadFailR0 := {M of isMonadFailR0 M & }.
 
 HB.mixin Record isMonadPrePlus (M : UU0 -> UU0)
-    of MonadNondet M & MonadFailR0 M :=
+    & MonadNondet M & MonadFailR0 M :=
   { alt_bindDr : BindLaws.right_distributive (@bind M) alt }.
 
 #[short(type=prePlusMonad)]
@@ -851,7 +849,7 @@ HB.structure Definition MonadPrePlus := {M of isMonadPrePlus M & }.
 #[short(type=plusMonad)]
 HB.structure Definition MonadPlus := {M of MonadCINondet M & MonadPrePlus M}.
 
-HB.mixin Record isMonadExcept (M : UU0 -> UU0) of MonadFail M := {
+HB.mixin Record isMonadExcept (M : UU0 -> UU0) & MonadFail M := {
   catch : forall A, M A -> M A -> M A ;
   (* monoid *)
   catchmfail : forall A, right_id fail (@catch A) ;
@@ -866,7 +864,7 @@ HB.structure Definition MonadExcept := {M of isMonadExcept M & }.
 
 Arguments catch {_} {_}.
 
-HB.mixin Record isMonadContinuation (M : UU0 -> UU0) of Monad M := {
+HB.mixin Record isMonadContinuation (M : UU0 -> UU0) & Monad M := {
 (* NB: interface is wip *)
   callcc : forall A B : UU0, ((A -> M B) -> M A) -> M A;
   callcc0 : forall (A B : UU0) (g : (A -> M B) -> M A) (k : B -> M B),
@@ -887,7 +885,7 @@ HB.structure Definition MonadContinuation := {M of isMonadContinuation M & }.
 Arguments callcc {_} {_} {_}.
 
 HB.mixin Record isMonadShiftReset (U : UU0) (M : UU0 -> UU0)
-    of MonadContinuation M := {
+    & MonadContinuation M := {
   shift : forall A : UU0, ((A -> M U) -> M U) -> M A ;
   reset : M U -> M U ;
   shiftreset0 : forall (A : UU0) (m : M A), @shift _ (fun k => m >>= k) = m ;
@@ -913,7 +911,7 @@ Arguments shift {_} {_} {_}.
 (* NB: wip, no model *)
 (* Sect. 7.2 of [Tom Schrijvers & al., Monad Transformers and Modular
 Algebraic Eﬀects: What Binds Them Together, Haskell 2019] *)
-HB.mixin Record isMonadJump (ref : UU0 -> UU0) (M : UU0 -> UU0) of Monad M := {
+HB.mixin Record isMonadJump (ref : UU0 -> UU0) (M : UU0 -> UU0) & Monad M := {
   jump : forall A B : UU0, ref A -> A -> M B;
   sub : forall A B : UU0, (ref A -> M B) -> (A -> M B) -> M B;
   jump0 : forall (A B : UU0) k x, @sub _ _ (fun r => @jump A B r x) k = k x ;
@@ -935,12 +933,12 @@ Arguments Jump {_} {_} {_} {_}.
 Definition Sub ref (M : jumpMonad ref) := @sub ref M.
 Arguments sub {_} {_} {_} {_}.
 
-HB.mixin Record isMonadState (S : UU0) (M : UU0 -> UU0) of Monad M := {
+HB.mixin Record isMonadState (S : UU0) (M : UU0 -> UU0) & Monad M := {
   get : M S ;
   put : S -> M unit ;
   putput : forall s s', put s >> put s' = put s' ;
   putget : forall s, put s >> get = put s >> Ret s ;
-  getputskip : get >>= put = skip ;
+  getput : get >>= put = skip ;
   getget : forall (A : UU0) (k : S -> S -> M A),
     get >>= (fun s => get >>= k s) = get >>= fun s => k s s }.
 
@@ -963,7 +961,7 @@ HB.structure Definition MonadNondetState (S : UU0) :=
   { M of MonadPrePlus M & MonadState S M }.
 
 HB.mixin Record isMonadStateRun (S : UU0) (N : monad)
-   (M : UU0 -> UU0) of MonadState S M := {
+   (M : UU0 -> UU0) & MonadState S M := {
   runStateT : forall A : UU0, M A -> S -> N (A * S)%type ;
   runStateTret : forall (A : UU0) (a : A) (s : S),
     @runStateT _ (Ret a) s = Ret (a, s) ;
@@ -981,7 +979,7 @@ Arguments runStateT {_} {_} {_} {_}.
 
 HB.mixin Record isMonadExceptStateRun
     (S : UU0) (N : exceptMonad) (M : UU0 -> UU0)
-    of MonadStateRun S N M & MonadExcept M := Mixin {
+    & MonadStateRun S N M & MonadExcept M := Mixin {
   runStateTfail : forall (A : UU0) (s : S),
     runStateT (@fail [the exceptMonad of M] A) s = @fail N _ ;
   runStateTcatch : forall (A : UU0) (s : S) (m1 m2 : M A),
@@ -992,7 +990,7 @@ HB.mixin Record isMonadExceptStateRun
 HB.structure Definition MonadExceptStateRun (S : UU0) (N : exceptMonad) :=
   {M of isMonadExceptStateRun S N M & }.
 
-HB.mixin Record isMonadReify (S : UU0) (M : UU0 -> UU0) of Monad M := {
+HB.mixin Record isMonadReify (S : UU0) (M : UU0 -> UU0) & Monad M := {
   reify : forall A : UU0, M A -> S -> option (A * S)%type ;
   reifyret : forall (A : UU0) (a : A) s, @reify _ (Ret a) s = Some (a, s) ;
   reifybind : forall (A B : UU0) (m : M A) (f : A -> M B) s,
@@ -1006,7 +1004,7 @@ HB.structure Definition MonadReify (S : UU0) := {M of isMonadReify S M & }.
 Arguments reify {_} {_} {_}.
 
 HB.mixin Record isMonadStateReify (S : UU0) (M : UU0 -> UU0)
-    of MonadReify S M & MonadState S M := {
+    & MonadReify S M & MonadState S M := {
   reifyget : forall s, reify (@get _ [the stateMonad S of M]) s = Some (s, s) ;
   reifyput : forall s s',
     reify (@put _ [the stateMonad S of M] s') s = Some (tt, s') }.
@@ -1016,7 +1014,7 @@ HB.structure Definition MonadStateReify (S : UU0) :=
   {M of isMonadStateReify S M &}.
 
 HB.mixin Record isMonadFailReify (S : UU0) (M : UU0 -> UU0)
-    of MonadReify S M & MonadFail M :=
+    & MonadReify S M & MonadFail M :=
   { reifyfail : forall S' (s : S),
       reify (@fail [the failMonad of M] S') s = None }.
 
@@ -1032,27 +1030,26 @@ HB.structure Definition MonadFailFailR0Reify (S : UU0) :=
 HB.structure Definition MonadFailStateReify (S : UU0) :=
   {M of MonadStateReify S M & MonadFailFailR0Reify S M}.
 
-(* NB: this is experimental, may disappear, see rather foreach in
-   monad_transformer because it is more general *)
-HB.mixin Record isMonadStateLoop (S : UU0) (M : UU0 -> UU0)
-    of MonadState S M := {
-  foreach : nat -> nat -> (nat -> M unit) -> M unit ;
-  loop0 : forall m body, foreach m m body = Ret tt ;
-  loop1 : forall m n body,
-    foreach (m.+1 + n) m body = (body (m + n)) >> foreach (m + n) m body }.
+(* NB: this was an experience, may disappear now that we have the Elgot monad *)
+HB.mixin Record isMonadStateForLoop (S : UU0) (M : UU0 -> UU0)
+    & MonadState S M := {
+  forloop : nat -> nat -> (nat -> M unit) -> M unit ;
+  forloop0 : forall m body, forloop m m body = Ret tt ;
+  forloop1 : forall m n body,
+    forloop (m.+1 + n) m body = body (m + n) >> forloop (m + n) m body }.
 
-#[short(type=loopStateMonad)]
-HB.structure Definition MonadStateLoop (S : UU0) :=
-  {M of isMonadStateLoop S M & }.
+#[short(type=forloopStateMonad)]
+HB.structure Definition MonadStateForLoop (S : UU0) :=
+  {M of isMonadStateForLoop S M & }.
 
 HB.mixin Record isMonadArray (S : UU0) (I : eqType) (M : UU0 -> UU0)
-    of Monad M := {
+    & Monad M := {
   aget : I -> M S ;
   aput : I -> S -> M unit ;
   aputput : forall i s s', aput i s >> aput i s' = aput i s' ;
   aputget : forall i s (A : UU0) (k : S -> M A), aput i s >> aget i >>= k =
       aput i s >> k s ;
-  agetputskip : forall i, aget i >>= aput i = skip ;
+  agetput : forall i, aget i >>= aput i = skip ;
   agetget : forall i (A : UU0) (k : S -> S -> M A),
     aget i >>= (fun s => aget i >>= k s) = aget i >>= fun s => k s s ;
   agetC : forall i j (A : UU0) (k : S -> S -> M A),
@@ -1077,24 +1074,24 @@ Variant loc (ml_type : Type) (locT : eqType) : ml_type -> Type :=
 Definition loc_id (ml_type : Type) (locT : eqType) {T : ml_type} (l : loc locT T) : locT :=
   let: mkloc _ n := l in n.
 
-HB.mixin Record isMonadTrace (T : UU0) (M : UU0 -> UU0) of Monad M :=
+HB.mixin Record isMonadTrace (T : UU0) (M : UU0 -> UU0) & Monad M :=
  { mark : T -> M unit }.
 
 #[short(type=traceMonad)]
 HB.structure Definition MonadTrace (T : UU0) := {M of isMonadTrace T M & }.
 
 HB.mixin Record isMonadTraceReify (T : UU0) (M : UU0 -> UU0)
-    of MonadReify (seq T) M & MonadTrace T M := {
+    & MonadReify (seq T) M & MonadTrace T M := {
   reifytmark : forall t l,
     reify (@mark _ [the traceMonad T of M] t) l = Some (tt, rcons l t) }.
 
-HB.mixin Record isMonadStateTrace (S T : UU0) (M : UU0 -> UU0) of Monad M := {
+HB.mixin Record isMonadStateTrace (S T : UU0) (M : UU0 -> UU0) & Monad M := {
   st_get : M S ;
   st_put : S -> M unit ;
   st_mark : T -> M unit ;
   st_putput : forall s s', st_put s >> st_put s' = st_put s' ;
   st_putget : forall s, st_put s >> st_get = st_put s >> Ret s ;
-  st_getputskip : st_get >>= st_put = skip ;
+  st_getput : st_get >>= st_put = skip ;
   st_getget : forall (A : UU0) (k : S -> S -> M A),
     st_get >>= (fun s => st_get >>= k s) = st_get >>= fun s => k s s ;
   st_putmark : forall s e, st_put s >> st_mark e = st_mark e >> st_put s ;
@@ -1106,7 +1103,7 @@ HB.structure Definition MonadStateTrace (S T : UU0) :=
   { M of isMonadStateTrace S T M & isMonad M & isFunctor M }.
 
 HB.mixin Record isMonadStateTraceReify (S T : UU0) (M : UU0 -> UU0)
-    of MonadReify (S * seq T)%type M & MonadStateTrace S T M := {
+    & MonadReify (S * seq T)%type M & MonadStateTrace S T M := {
   reifystget : forall s l,
     reify (@st_get _ _ [the stateTraceMonad S T of M]) (s, l) =
     Some (s, (s, l)) ;
@@ -1122,7 +1119,7 @@ HB.structure Definition MonadStateTraceReify (S T : UU0) :=
   { M of isMonadStateTraceReify S T M & isFunctor M & isMonad M &
          isMonadReify S M & isMonadStateTrace S T M }.
 
-HB.mixin Record isMonadFresh (S : UU0) (M : UU0 -> UU0) of Monad M :=
+HB.mixin Record isMonadFresh (S : UU0) (M : UU0 -> UU0) & Monad M :=
   { fresh : M S }.
 
 #[short(type=freshMonad)]
@@ -1140,7 +1137,7 @@ Definition symbols {S} {M : freshMonad S} :=
   fun n => sequence (nseq n (@fresh _ M)).
 
 HB.mixin Record isMonadFailFresh (S : UU0) (M : UU0 -> UU0)
-    of MonadFresh S M & MonadFail M := Mixin {
+    & MonadFresh S M & MonadFail M := Mixin {
   (* generated symbols are indeed fresh (specification of fresh) *)
   distinct : segment_closed.t S ;
   bassert_symbols : bassert distinct \o (@symbols _ [the freshMonad S of M]) =

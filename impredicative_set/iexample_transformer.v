@@ -1,6 +1,6 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot.
 Require Import ipreamble ihierarchy imonad_lib ifail_lib istate_lib.
 Require Import imonad_transformer.
 
@@ -189,7 +189,7 @@ Lemma bindLmfail (M := [the monad of option_monad]) S T U (m : stateT S M U)
 Proof.
 rewrite /= /liftS; apply funext => s.
 rewrite except_bindE.
-rewrite {1}bindE /= MS_mapE {1}/bindS compE/=.
+rewrite {1}bindE /= MS_mapE {1}/bindS up_compE/=.
 by case (m s) => // -[].
 Qed.
 

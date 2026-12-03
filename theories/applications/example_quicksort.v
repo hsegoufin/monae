@@ -1,11 +1,11 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot order.
 From mathcomp Require boolp.
 Require Import preamble.
 Require Import hierarchy monad_lib alt_lib fail_lib state_lib.
 From infotheo Require Import ssr_ext.
-Require Import Recdef.
+From Stdlib Require Import Recdef.
 From Equations Require Import Equations.
 
 (**md**************************************************************************)
@@ -119,7 +119,7 @@ apply: (@refin_trans _ _ (splits xs >>=
   rewrite bindretf; exact: refin_refl.
 under eq_bind do rewrite -bindA -assertE.
 rewrite -bindA; apply: (refin_trans _ (refin_bindr _ (ih _))).
-rewrite !compE/= bindretf; case: ifPn => ?; exact: refin_refl.
+rewrite !up_compE/= bindretf; case: ifPn => ?; exact: refin_refl.
 Qed.
 
 End partition.
@@ -182,7 +182,7 @@ exists (ndBind syn (fun a => ndBind
   (if sorted a then ndRet tt else ndFail unit)
   (fun _ : unit => ndRet a))).
 rewrite /= syn_qperm; bind_ext => s' /=.
-rewrite !compE/=; case: ifPn => sorteds'.
+rewrite !up_compE/=; case: ifPn => sorteds'.
   by rewrite /= bindretf assertE sorteds' guardT bindskipf.
 by rewrite /= assertE (negbTE sorteds') guardF bindfailf.
 Qed.
@@ -294,7 +294,7 @@ Qed.
 Lemma qsort_spec : Ret \o qsort `<.=` (@slowsort M _ _).
 Proof.
 move=> s /=.
-rewrite !compE/=.
+rewrite !up_compE/=.
 apply qsort_elim => [|h t ihys ihzs].
   rewrite slowsort_nil; exact: refin_refl.
 apply: (refin_trans _ (partition_slowsort_spec _)).

@@ -1,6 +1,6 @@
 (* monae: Monadic equational reasoning in Rocq                                *)
-(* Copyright (C) 2025 monae authors, license: LGPL-2.1-or-later               *)
-From mathcomp Require Import all_ssreflect.
+(* Copyright (C) 2026 monae authors, license: LGPL-2.1-or-later               *)
+From mathcomp Require Import boot.
 Require Import preamble hierarchy monad_lib fail_lib state_lib.
 Require Import monad_transformer.
 
@@ -83,7 +83,7 @@ Qed.
 Lemma bindmret (A : UU0) (m : failPState A) :
 bind m ret = m.
 Proof.
-apply: boolp.funext => s.
+apply: funext => s.
 unfold bind.
 destruct (m s) as [[|]]; reflexivity.
 Qed.
@@ -93,7 +93,7 @@ Lemma bindA
   (f : A -> failPState B) (g : B -> failPState C) :
 bind (bind m f) g = bind m (fun x => bind (f x) g).
 Proof.
-apply: boolp.funext => s.
+apply: funext => s.
 unfold bind.
 destruct (m s) as [[|]]; reflexivity.
 Qed.
@@ -187,9 +187,9 @@ Lemma bindLmfail (M := [the monad of option_monad]) S T U (m : stateT S M U)
   m >> Lift [the monadT of stateT S] M T FAIL =
   Lift [the monadT of stateT S] M T FAIL.
 Proof.
-rewrite /= /liftS; apply: boolp.funext => s.
+rewrite /= /liftS; apply: funext => s.
 rewrite except_bindE.
-rewrite {1}bindE /= MS_mapE {1}/bindS compE/=.
+rewrite {1}bindE /= MS_mapE {1}/bindS up_compE/=.
 by case (m s) => // -[].
 Qed.
 
